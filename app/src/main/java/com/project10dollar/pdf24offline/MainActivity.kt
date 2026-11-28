@@ -224,9 +224,9 @@ class MainActivity : ComponentActivity() {
         var clearingCache by remember { mutableStateOf(false) }
         var signatureStrokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
         var annotationText by remember { mutableStateOf("") }
-        var language by remember { mutableStateOf(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).getString("language", "id") ?: "id") }
-        val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
+        var language by remember { mutableStateOf(context.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).getString("language", "id") ?: "id") }
+        val scope = rememberCoroutineScope()
 
         fun recordAction(label: String) {
             recentActions = (listOf(label + " • baru saja") + recentActions).take(30)
