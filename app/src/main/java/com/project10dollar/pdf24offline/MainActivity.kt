@@ -486,51 +486,75 @@ class MainActivity : ComponentActivity() {
                                     }
                                     else -> Text("Pilih dokumen dan atur opsi sebelum menjalankan proses.")
                                 }
-                                val activeUris = when (activeTool!!.title) {
-                                    "Gabungkan PDF" -> pendingMergeUris
-                                    "Gambar ke PDF" -> pendingImages
-                                    else -> listOfNotNull(selected)
-                                }
-                                Text("File aktif (${activeUris.size})", style = MaterialTheme.typography.titleSmall)
-                                if (activeUris.isEmpty()) Text("Belum ada file dipilih untuk menu ini.", style = MaterialTheme.typography.bodySmall)
-                                else activeUris.forEachIndexed { index, uri -> Text("${index + 1}. ${getDisplayName(uri)}", style = MaterialTheme.typography.bodySmall) }
-                                if (selected != null && activeTool!!.title !in setOf("Gabungkan PDF", "Gambar ke PDF")) {
-                                    Text("PDF sumber siap diproses.", style = MaterialTheme.typography.bodySmall)
+                                Text("File yang dipilih", style = MaterialTheme.typography.titleSmall)
+                                if (stagedFiles.isEmpty()) {
+                                    Text("Belum ada file. Pilih file untuk memulai.", style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 } else {
-                                    OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Pilih dokumen PDF")
+                                    stagedFiles.forEachIndexed { index, uri ->
+                                        ListItem(
+                                            headlineContent = { Text(getDisplayName(uri), maxLines = 2) },
+                                            supportingContent = { Text(if (stagedFiles.size > 1) "File ${index + 1} dari ${stagedFiles.size}" else "Siap diproses") },
+                                            leadingContent = { Icon(if (activeTool!!.title == "Gambar ke PDF") Icons.Default.Image else Icons.Default.InsertDriveFile, null) },
+                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                        )
                                     }
                                 }
-                                Button(
-                                    onClick = {
+                                Text("Hasil: ${outputDestination?.let { getDisplayName(it) } ?: "Belum memilih lokasi penyimpanan"}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalIconButton(onClick = {
                                         when (activeTool!!.title) {
                                             "Gabungkan PDF" -> mergePicker.launch(arrayOf("application/pdf"))
-                                            "Pisahkan PDF" -> { pendingOperation = "split"; operationSavePicker.launch("halaman-terpisah.pdf") }
-                                            "Kompres PDF" -> { pendingOperation = "compress"; operationSavePicker.launch("pdf-terkompresi.pdf") }
-                                            "Tanda tangan" -> { pendingOperation = "sign"; operationSavePicker.launch("pdf-bertanda-tangan.pdf") }
-                                            "Proteksi PDF" -> if (protectPassword.length < 6) status = "Kata sandi minimal 6 karakter." else { pendingOperation = "protect"; operationSavePicker.launch("pdf-terproteksi.pdf") }
-                                            "PDF ke Word" -> if (selected == null) status = "Pilih PDF sumber terlebih dahulu." else wordSavePicker.launch("dokumen-hasil.docx")
                                             "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
-                                            "OCR offline" -> beginExtraction()
-                                            else -> status = "${activeTool!!.title}: backend belum tersedia."
+                                            "Word ke PDF" -> wordInputPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword"))
+                                            else -> picker.launch(arrayOf("application/pdf"))
                                         }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = !readingPdf && (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
-                                        (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6)
-                                ) {
-                                    Text(when (activeTool!!.title) {
-                                        "Gabungkan PDF" -> if (pendingMergeUris.size >= 2) "Pilih ulang file PDF" else "Pilih beberapa PDF"
-                                        "PDF ke Word" -> "Konversi ke Word dan simpan"
-                                        "Proteksi PDF" -> "Lindungi PDF dengan kata sandi"
-                                        "Pisahkan PDF" -> "Pisahkan dan simpan PDF"
-                                        "Kompres PDF" -> "Kompres dan simpan PDF"
-                                        "Tanda tangan" -> "Terapkan tanda tangan dan simpan"
-                                        "Gambar ke PDF" -> "Pilih gambar dan buat PDF"
-                                        "OCR offline" -> "Jalankan OCR / ekstrak teks"
-                                        else -> "Siapkan proses"
-                                    })
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.FolderOpen, contentDescription = "Pilih file")
+                                        Spacer(Modifier.width(6.dp)); Text(if (stagedFiles.isEmpty()) "Pilih file" else "Ganti file")
+                                    }
+                                    FilledTonalIconButton(onClick = {
+                                        stagedFiles = emptyList()
+                                        pendingMergeUris = emptyList()
+                                        pendingImages = emptyList()
+                                        selected = null
+                                        outputDestination = null
+                                        status = "Daftar file dan lokasi hasil dikosongkan."
+                                    }, enabled = stagedFiles.isNotEmpty() || outputDestination != null) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Hapus file terpilih")
+                                    }
+                                    FilledTonalIconButton(onClick = {
+                                        val name = when (activeTool!!.title) {
+                                            "PDF ke Word" -> "hasil-konversi.docx"
+                                            "OCR offline" -> "hasil-ocr.txt"
+                                            "Gambar ke PDF" -> "gambar-menjadi-pdf.pdf"
+                                            "Gabungkan PDF" -> "dokumen-gabungan.pdf"
+                                            "Pisahkan PDF" -> "halaman-terpisah.pdf"
+                                            "Kompres PDF" -> "pdf-terkompresi.pdf"
+                                            "Tanda tangan" -> "pdf-bertanda-tangan.pdf"
+                                            "Proteksi PDF" -> "pdf-terproteksi.pdf"
+                                            else -> "hasil.pdf"
+                                        }
+                                        when (activeTool!!.title) {
+                                            "PDF ke Word" -> docxDestinationPicker.launch(name)
+                                            "OCR offline" -> textDestinationPicker.launch(name)
+                                            else -> pdfDestinationPicker.launch(name)
+                                        }
+                                    }, enabled = stagedFiles.isNotEmpty()) {
+                                        Icon(Icons.Default.SaveAs, contentDescription = "Pilih lokasi penyimpanan")
+                                    }
+                                    FilledIconButton(onClick = { scope.launch { executeStagedProcess() } },
+                                        enabled = !readingPdf && stagedFiles.isNotEmpty() && outputDestination != null &&
+                                            (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
+                                            (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6) &&
+                                            activeTool!!.title !in setOf("Word ke PDF", "Edit & anotasi")) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Jalankan proses")
+                                    }
                                 }
+                                Text("Urutan: pilih file → pilih lokasi hasil → jalankan. File asli tidak diubah.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Spacer(Modifier.height(12.dp))
