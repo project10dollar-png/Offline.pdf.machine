@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -124,6 +125,18 @@ class MainActivity : ComponentActivity() {
             ) {
                 items(tools) { tool ->
                     val available = tool.title == "Gambar ke PDF"
+                    val tileColor = when (tool.title) {
+                        "Gabungkan PDF" -> Color(0xFF2563EB)
+                        "Pisahkan PDF" -> Color(0xFF0D9488)
+                        "Kompres PDF" -> Color(0xFF7C3AED)
+                        "PDF ke Word" -> Color(0xFF2563A6)
+                        "Word ke PDF" -> Color(0xFF0891B2)
+                        "Gambar ke PDF" -> Color(0xFF16A34A)
+                        "OCR offline" -> Color(0xFFCA8A04)
+                        "Edit & anotasi" -> Color(0xFFDB6B18)
+                        "Tanda tangan" -> Color(0xFFDB2777)
+                        else -> Color(0xFF475569)
+                    }
                     ElevatedCard(
                         onClick = {
                             if (available) {
@@ -132,7 +145,8 @@ class MainActivity : ComponentActivity() {
                                 status = "${tool.title}: fitur ini ditampilkan di dashboard dan sedang dalam pengembangan."
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.elevatedCardColors(containerColor = tileColor)
                     ) {
                         Column(
                             Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(14.dp),
@@ -152,13 +166,13 @@ class MainActivity : ComponentActivity() {
                                     else -> Icons.Default.PictureAsPdf
                                 },
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = Color.White
                             )
-                            Text(tool.title, style = MaterialTheme.typography.titleSmall)
+                            Text(tool.title, style = MaterialTheme.typography.titleSmall, color = Color.White)
                             Text(
                                 if (available) "Tersedia sekarang" else "Segera hadir",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color.White.copy(alpha = 0.88f)
                             )
                         }
                     }
