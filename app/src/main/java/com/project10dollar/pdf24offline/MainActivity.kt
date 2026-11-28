@@ -187,6 +187,8 @@ class MainActivity : ComponentActivity() {
         var recentActions by remember { mutableStateOf(listOf<String>()) }
         var pendingOperation by remember { mutableStateOf("") }
         var pendingMergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var stagedFiles by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var outputDestination by remember { mutableStateOf<Uri?>(null) }
         var protectPassword by remember { mutableStateOf("") }
         var clearingCache by remember { mutableStateOf(false) }
         var signatureStrokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
@@ -227,59 +229,59 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) { "Gagal menyimpan teks: " + (e.message ?: "kesalahan tidak diketahui") }
             } else status = "Penyimpanan dibatalkan."
         }
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-            selected = it
-            if (it != null) { currentTab = "Dokumen" }
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            selected = uri
+            if (uri != null && activeTool != null) {
+                stagedFiles = listOf(uri)
+                outputDestination = null
+                status = "File berhasil dipilih. Tentukan lokasi hasil, lalu jalankan proses."
+            } else if (uri != null) { currentTab = "Dokumen" }
+        }
+        val wordInputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                stagedFiles = listOf(uri)
+                selected = uri
+                outputDestination = null
+                status = "Dokumen Word dipilih. Tentukan lokasi hasil, lalu jalankan proses."
+            }
+        }
+        val pdfDestinationPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+            outputDestination = uri
+            if (uri != null) status = "Lokasi penyimpanan hasil sudah dipilih."
+        }
+        val docxDestinationPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
+            outputDestination = uri
+            if (uri != null) status = "Lokasi penyimpanan Word sudah dipilih."
+        }
+        val textDestinationPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            outputDestination = uri
+            if (uri != null) status = "Lokasi penyimpanan teks sudah dipilih."
         }
         val images = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
-            if (list.isNotEmpty()) { pendingImages = list; pdfSavePicker.launch("gambar-menjadi-pdf.pdf") }
+            if (list.isNotEmpty()) {
+                pendingImages = list
+                stagedFiles = list
+                outputDestination = null
+                status = "${list.size} gambar dipilih. Tentukan lokasi hasil, lalu jalankan proses."
+            }
         }
 
         val operationSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
-            val operation = pendingOperation
-            pendingOperation = ""
-            if (destination != null) scope.launch {
-                status = "Memproses PDF secara lokal…"
-                try {
-                    when (operation) {
-                        "merge" -> mergePdfs(pendingMergeUris, destination)
-                        "split" -> splitPdf(selected ?: error("Pilih PDF terlebih dahulu"), selectedPages, destination)
-                        "compress" -> compressPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, compressionQuality.toInt())
-                        "sign" -> signPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, signatureStrokes, selectedPages)
-                        "protect" -> protectPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, protectPassword)
-                        else -> error("Operasi tidak dikenal")
-                    }
-                    val label = when (operation) {
-                        "merge" -> "Gabungkan PDF"
-                        "split" -> "Pisahkan PDF"
-                        "compress" -> "Kompres PDF"
-                        "protect" -> "Proteksi PDF"
-                        else -> "Tanda tangan"
-                    }
-                    if (operation == "protect") protectPassword = ""
-                    recordAction(label)
-                    status = "$label selesai. File hasil disimpan di lokasi pilihanmu."
-                } catch (e: Exception) {
-                    status = "Operasi gagal: " + (e.message ?: "kesalahan tidak diketahui")
-                }
-            } else status = "Penyimpanan dibatalkan. File sumber tetap utuh."
+            outputDestination = destination
+            if (destination != null) status = "Lokasi penyimpanan hasil sudah dipilih."
         }
         val mergePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
             if (list.size >= 2) {
                 pendingMergeUris = list
-                status = "${list.size} file PDF dipilih. Periksa daftar sebelum menggabungkan."
+                stagedFiles = list
+                selected = list.first()
+                outputDestination = null
+                status = "${list.size} file PDF dipilih. Tentukan lokasi hasil, lalu jalankan proses."
             } else if (list.isNotEmpty()) status = "Pilih minimal dua file PDF untuk digabungkan."
         }
         val wordSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { destination ->
-            val source = selected
-            if (destination != null && source != null) scope.launch {
-                status = "Mengonversi PDF ke Word secara offline…"
-                try {
-                    convertPdfToDocx(source, destination)
-                    recordAction("PDF ke Word")
-                    status = "Konversi PDF ke Word selesai. Dokumen Word disimpan di lokasi pilihanmu."
-                } catch (e: Exception) { status = "Konversi PDF ke Word gagal: " + (e.message ?: "kesalahan tidak diketahui") }
-            } else if (destination == null) status = "Penyimpanan dibatalkan. PDF sumber tetap utuh."
+            outputDestination = destination
+            if (destination != null) status = "Lokasi penyimpanan Word sudah dipilih."
         }
 
         val tools = remember {
@@ -297,6 +299,44 @@ class MainActivity : ComponentActivity() {
             )
         }
         val filteredTools = tools
+
+        suspend fun executeStagedProcess() {
+            val tool = activeTool?.title ?: return
+            val files = stagedFiles
+            val destination = outputDestination
+            if (files.isEmpty()) { status = "Pilih file terlebih dahulu."; return }
+            if (destination == null) { status = "Pilih lokasi penyimpanan hasil terlebih dahulu."; return }
+            readingPdf = true
+            status = "Memproses $tool secara lokal…"
+            try {
+                when (tool) {
+                    "Gabungkan PDF" -> mergePdfs(files, destination)
+                    "Pisahkan PDF" -> splitPdf(files.first(), selectedPages, destination)
+                    "Kompres PDF" -> compressPdf(files.first(), destination, compressionQuality.toInt())
+                    "PDF ke Word" -> convertPdfToDocx(files.first(), destination)
+                    "Gambar ke PDF" -> createPdfFromImages(files, destination)
+                    "OCR offline" -> {
+                        val result = extractTextOptimized(files.first()) { done, total, scanned ->
+                            status = "OCR halaman $done/$total • $scanned halaman scan"
+                        }
+                        withContext(Dispatchers.IO) {
+                            contentResolver.openOutputStream(destination, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(result.text) }
+                                ?: error("Lokasi penyimpanan tidak dapat dibuka.")
+                        }
+                    }
+                    "Tanda tangan" -> signPdf(files.first(), destination, signatureStrokes, selectedPages)
+                    "Proteksi PDF" -> protectPdf(files.first(), destination, protectPassword)
+                    "Word ke PDF", "Edit & anotasi" -> error("Backend fitur ini belum tersedia.")
+                    else -> error("Fitur belum tersedia.")
+                }
+                recordAction(tool)
+                if (tool == "Proteksi PDF") protectPassword = ""
+                status = "$tool selesai. Hasil disimpan di lokasi pilihanmu."
+                outputDestination = null
+            } catch (e: Exception) {
+                status = "Proses gagal: ${e.message ?: "kesalahan tidak diketahui"}"
+            } finally { readingPdf = false }
+        }
 
         fun beginExtraction() {
             val uri = selected ?: return
