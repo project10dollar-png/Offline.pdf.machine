@@ -4,6 +4,7 @@ import android.graphics.pdf.PdfDocument
 
 import android.graphics.Matrix
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
@@ -848,7 +849,8 @@ class MainActivity : ComponentActivity() {
 
 
     private data class WordRun(val text: String, val bold: Boolean, val italic: Boolean, val underline: Boolean, val sizePt: Float, val color: Int)
-    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float, val images: List<Bitmap> = emptyList())
+    private data class WordInlineImage(val bitmap: Bitmap, val widthPt: Float, val heightPt: Float)
+    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float, val images: List<WordInlineImage> = emptyList())
 
     private suspend fun convertDocxToPdf(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
         val fileName = getDisplayName(uri).lowercase()
@@ -885,6 +887,8 @@ class MainActivity : ComponentActivity() {
                 marginLeft = margin("left", marginLeft); marginRight = margin("right", marginRight)
                 marginTop = margin("top", marginTop); marginBottom = margin("bottom", marginBottom)
             }
+            val relsRaw = entries["word/_rels/document.xml.rels"]?.toString(Charsets.UTF_8).orEmpty()
+            val imageTargets = Regex("<Relationship\\b[^>]*Id=\"([^\"]+)\"[^>]*Target=\"([^\"]+)\"").findAll(relsRaw).associate { it.groupValues[1] to it.groupValues[2] }
             val pTags = Regex("<w:p\\b[^>]*>.*?</w:p>", RegexOption.DOT_MATCHES_ALL).findAll(raw).map { it.value }.toList()
             paragraphs = pTags.mapNotNull { p ->
                 val pPr = Regex("<w:pPr\\b[^>]*>(.*?)</w:pPr>", RegexOption.DOT_MATCHES_ALL).find(p)?.groupValues?.get(1).orEmpty()
@@ -919,7 +923,17 @@ class MainActivity : ComponentActivity() {
                         runs.add(WordRun(text, bold, italic, underline, size, color))
                     }
                 }
-                if (runs.isEmpty()) null else WordParagraph(runs, alignment, before, after, line, left, first)
+                val inlineImages = Regex("<a:blip\\b[^>]*r:embed=\"([^\"]+)\"").findAll(p).mapNotNull { match ->
+                    val target = imageTargets[match.groupValues[1]] ?: return@mapNotNull null
+                    val normalized = if (target.startsWith("/")) target.removePrefix("/") else "word/" + target.removePrefix("./")
+                    val bytes = entries[normalized] ?: entries["word/" + target.substringAfterLast("/")] ?: return@mapNotNull null
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@mapNotNull null
+                    val extent = Regex("<wp:extent\\b[^>]*cx=\"(\\d+)\"[^>]*cy=\"(\\d+)\"").find(p)
+                    val w = extent?.groupValues?.get(1)?.toFloatOrNull()?.div(12700f) ?: 240f
+                    val h = extent?.groupValues?.get(2)?.toFloatOrNull()?.div(12700f) ?: (w * bitmap.height / bitmap.width)
+                    WordInlineImage(bitmap, w, h)
+                }.toList()
+                if (runs.isEmpty() && inlineImages.isEmpty()) null else WordParagraph(runs, alignment, before, after, line, left, first, inlineImages)
             }
             require(entries.containsKey("word/document.xml")) { "DOCX tidak valid." }
         }
