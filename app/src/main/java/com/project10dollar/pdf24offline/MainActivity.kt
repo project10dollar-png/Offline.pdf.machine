@@ -94,7 +94,141 @@ private fun tr(value: String, language: String): String {
         val es = mapOf("Beranda" to "Inicio", "Dokumen" to "Documentos", "Riwayat" to "Historial", "Pengaturan" to "Ajustes", "Semua alat" to "Todas las herramientas", "Tersedia sekarang" to "Disponible ahora", "Segera hadir" to "Próximamente", "Gabungkan PDF" to "Unir PDF", "Pisahkan PDF" to "Dividir PDF", "Kompres PDF" to "Comprimir PDF", "PDF ke Word" to "PDF a Word", "Word ke PDF" to "Word a PDF", "Gambar ke PDF" to "Imagen a PDF", "OCR offline" to "OCR sin conexión", "Edit & anotasi" to "Editar y anotar", "Tanda tangan" to "Firmar PDF", "Proteksi PDF" to "Proteger PDF", "Bahasa antarmuka" to "Idioma de la interfaz", "Teks anotasi" to "Texto de anotación")
         val enMore = mapOf("Satukan beberapa dokumen" to "Combine multiple documents", "Ambil halaman tertentu" to "Extract selected pages", "Kurangi ukuran file" to "Reduce file size", "Konversi dokumen" to "Convert document", "Buat PDF dari Word" to "Create PDF from Word", "Ubah foto menjadi PDF" to "Turn images into PDF", "Kenali teks dari scan" to "Recognize text in scans", "Tandai dan isi dokumen" to "Mark up and fill documents", "Bubuhkan tanda tangan" to "Add a signature", "Atur kata sandi dokumen" to "Set a document password", "Pengaturan proses" to "Process settings", "Kualitas rendah mengurangi resolusi dan ukuran file. Halaman dikonversi menjadi gambar; teks hasil tidak lagi dapat dipilih atau dicari." to "Lower quality reduces resolution and file size. Pages are rasterized, so text is no longer selectable or searchable.", "Sumber gambar dipilih dari penyimpanan; file asli tidak diubah." to "Images are selected from storage; originals remain unchanged.", "Halaman yang akan diambil" to "Pages to extract", "Contoh: 1-3, 5, 8-10" to "Example: 1-3, 5, 8-10", "Kata sandi untuk membuka PDF" to "Password to open PDF", "Minimal 6 karakter. Diproses di perangkat." to "At least 6 characters. Processed on this device.", "Ketik catatan yang ingin ditambahkan ke PDF" to "Type a note to add to the PDF", "Gambar anotasi atau sorotan di area berikut:" to "Draw an annotation or highlight below:", "Hapus anotasi" to "Clear annotation", "Halaman anotasi (contoh: 1)" to "Annotation page (e.g. 1)", "Gambar tanda tangan di area berikut:" to "Draw your signature below:", "Hapus goresan" to "Clear strokes", "Halaman tanda tangan (contoh: 1)" to "Signature page (e.g. 1)", "Pilih dokumen dan atur opsi sebelum menjalankan proses." to "Choose a document and set options before running.", "File yang dipilih" to "Selected files", "Belum ada file. Pilih file untuk memulai." to "No files selected. Choose a file to begin.", "Urutan: pilih file → pilih lokasi hasil → jalankan. File asli tidak diubah." to "Flow: choose files → choose output location → run. Original files are unchanged.", "Pilih PDF dari penyimpanan perangkat. Tidak ada vault tersembunyi atau unggahan." to "Choose a PDF from device storage. No hidden vault or uploads.", "Pilih dokumen dari perangkat" to "Choose a document from device", "Baca PDF" to "Read PDF", "Ekstrak teks / OCR" to "Extract text / OCR", "Informasi dokumen" to "Document information", "Riwayat aktivitas" to "Activity history", "Riwayat lokal di perangkat ini." to "Local history on this device.", "Belum ada aktivitas." to "No activity yet.", "Hapus riwayat" to "Clear history", "Privasi dokumen" to "Document privacy", "Pemrosesan berlangsung di perangkat; tidak ada unggahan otomatis." to "Processing stays on this device; nothing is uploaded automatically.", "Penyimpanan" to "Storage", "Bersihkan cache ekstraksi" to "Clear extraction cache", "Tutup" to "Close")
         val esMore = mapOf("Satukan beberapa dokumen" to "Unir varios documentos", "Ambil halaman tertentu" to "Extraer páginas específicas", "Kurangi ukuran file" to "Reducir el tamaño del archivo", "Konversi dokumen" to "Convertir documento", "Buat PDF dari Word" to "Crear PDF desde Word", "Ubah foto menjadi PDF" to "Convertir imágenes a PDF", "Kenali teks dari scan" to "Reconocer texto escaneado", "Tandai dan isi dokumen" to "Marcar y rellenar documentos", "Bubuhkan tanda tangan" to "Añadir una firma", "Atur kata sandi dokumen" to "Establecer contraseña del documento", "Pengaturan proses" to "Ajustes del proceso", "Halaman yang akan diambil" to "Páginas que se extraerán", "Contoh: 1-3, 5, 8-10" to "Ejemplo: 1-3, 5, 8-10", "Kata sandi untuk membuka PDF" to "Contraseña para abrir el PDF", "Minimal 6 karakter. Diproses di perangkat." to "Mínimo 6 caracteres. Se procesa en este dispositivo.", "Ketik catatan yang ingin ditambahkan ke PDF" to "Escribe una nota para añadir al PDF", "Gambar anotasi atau sorotan di area berikut:" to "Dibuja una anotación o resaltado abajo:", "Hapus anotasi" to "Borrar anotación", "Halaman anotasi (contoh: 1)" to "Página de anotación (p. ej., 1)", "Gambar tanda tangan di area berikut:" to "Dibuja tu firma abajo:", "Hapus goresan" to "Borrar trazos", "Halaman tanda tangan (contoh: 1)" to "Página de firma (p. ej., 1)", "Pilih dokumen dan atur opsi sebelum menjalankan proses." to "Elige un documento y configura las opciones antes de ejecutar.", "File yang dipilih" to "Archivos seleccionados", "Belum ada file. Pilih file untuk memulai." to "No hay archivos. Elige un archivo para comenzar.", "Urutan: pilih file → pilih lokasi hasil → jalankan. File asli tidak diubah." to "Pasos: elegir archivos → ubicación de salida → ejecutar. Los originales no se modifican.", "Pilih PDF dari penyimpanan perangkat. Tidak ada vault tersembunyi atau unggahan." to "Elige un PDF del dispositivo. No hay bóveda oculta ni cargas.", "Pilih dokumen dari perangkat" to "Elegir documento del dispositivo", "Baca PDF" to "Leer PDF", "Ekstrak teks / OCR" to "Extraer texto / OCR", "Informasi dokumen" to "Información del documento", "Riwayat aktivitas" to "Historial de actividad", "Riwayat lokal di perangkat ini." to "Historial local en este dispositivo.", "Belum ada aktivitas." to "Todavía no hay actividad.", "Hapus riwayat" to "Borrar historial", "Privasi dokumen" to "Privacidad de documentos", "Pemrosesan berlangsung di perangkat; tidak ada unggahan otomatis." to "El procesamiento ocurre en el dispositivo; no se carga nada automáticamente.", "Penyimpanan" to "Almacenamiento", "Bersihkan cache ekstraksi" to "Borrar caché de extracción", "Tutup" to "Cerrar")
-        return (if (language == "en") en[value] ?: enMore[value] else es[value] ?: esMore[value]) ?: value
+                val extraEn = mapOf(
+            "Privasi lokal • file tetap dalam kendalimu" to "Local privacy • your files stay in your control",
+            "Offline dan privat" to "Offline and private",
+            "Kembali" to "Back",
+            "File" to "File",
+            "Siap diproses" to "Ready to process",
+            "Hasil: " to "Output: ",
+            "Belum memilih lokasi penyimpanan" to "No output location selected",
+            "Pilih file" to "Choose files",
+            "Ganti file" to "Change files",
+            "Hapus file terpilih" to "Remove selected files",
+            "Pilih lokasi penyimpanan" to "Choose output location",
+            "Jalankan proses" to "Run process",
+            "Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber." to "Note: only implemented tools will run. Other tools will not modify source files.",
+            "Belum ada dokumen aktif" to "No active document",
+            "Satu dokumen PDF dipilih" to "One PDF selected",
+            "Lokasi penyimpanan hasil selalu dipilih melalui pemilih file Android saat ekspor." to "Choose the output location using Android's file picker when exporting.",
+            "Aplikasi tidak membuat Document Vault. Kamu memilih sendiri lokasi setiap hasil ekspor." to "The app does not create a Document Vault. You choose where each export is saved.",
+            "Cache teks sementara disimpan di cache privat aplikasi dan dapat dihapus oleh sistem." to "Temporary extracted text is stored in the app's private cache and can be cleared.",
+            "Kualitas kompresi default: " to "Default compression quality: ",
+            "Kualitas gambar default: " to "Default image quality: ",
+            "Status cache: " to "Cache status: ",
+            "sedang dibersihkan" to "being cleared",
+            "kosong" to "empty",
+            "berisi data" to "contains data",
+            "Pembaca PDF" to "PDF Reader",
+            "Halaman " to "Page ",
+            " dari " to " of ",
+            "Pratinjau halaman PDF" to "PDF page preview",
+            "Pilih folder output" to "Choose output folder",
+            "Folder output" to "Output folder",
+            "Folder output dipilih" to "Output folder selected",
+            "Belum ada folder output" to "No output folder selected",
+            "Aktivitas lokal" to "Local activity",
+            "Semua pemrosesan dilakukan di perangkat ini." to "All processing is performed on this device.",
+            "Folder output default berhasil dipilih." to "Default output folder selected successfully.",
+            "PDF berhasil dibuat dan disimpan di lokasi yang kamu pilih." to "PDF created and saved to your chosen location.",
+            "Penyimpanan dibatalkan. Dokumen sumber tidak diubah." to "Save cancelled. The source document was not changed.",
+            "Hasil ekstraksi teks berhasil disimpan di lokasi pilihanmu." to "Extracted text saved to your chosen location.",
+            "Penyimpanan dibatalkan." to "Save cancelled.",
+            "File berhasil dipilih. Tentukan lokasi hasil, lalu jalankan proses." to "File selected. Choose an output location, then run the process.",
+            "Dokumen Word dipilih. Tentukan lokasi hasil, lalu jalankan proses." to "Word document selected. Choose an output location, then run the process.",
+            "Lokasi penyimpanan hasil sudah dipilih." to "Output location selected.",
+            "Lokasi penyimpanan Word sudah dipilih." to "Word output location selected.",
+            "Lokasi penyimpanan teks sudah dipilih." to "Text output location selected.",
+            "Pilih minimal dua file PDF untuk digabungkan." to "Select at least two PDF files to merge.",
+            "Pilih file terlebih dahulu." to "Select files first.",
+            "Pilih folder output atau lokasi penyimpanan hasil terlebih dahulu." to "Choose an output folder or output location first.",
+            "Fitur belum tersedia." to "This feature is not available yet.",
+            "Memproses " to "Processing ",
+            " secara lokal…" to " locally…",
+            " selesai. Hasil disimpan di lokasi pilihanmu." to " completed. The result was saved to your chosen location.",
+            "Proses gagal: " to "Process failed: ",
+            "Membaca PDF di background…" to "Reading PDF in the background…",
+            "Hasil dibuka dari cache • " to "Result loaded from cache • ",
+            " halaman." to " pages.",
+            "Selesai • " to "Completed • ",
+            " halaman • OCR " to " pages • OCR ",
+            " halaman scan." to " scanned pages.",
+            "Gagal membaca PDF: " to "Failed to read PDF: ",
+            "Tidak dapat membuka pratinjau: " to "Unable to open preview: ",
+            "Gagal merender halaman: " to "Failed to render page: ",
+            "Sedang membersihkan cache ekstraksi…" to "Clearing extraction cache…",
+            "Cache ekstraksi berhasil dibersihkan dan diverifikasi kosong." to "Extraction cache cleared and verified empty.",
+            "Masih ada item cache yang belum terhapus." to "Some cache items could not be deleted.",
+            "Gagal membersihkan cache: " to "Failed to clear cache: "
+        )
+        val extraEs = mapOf(
+            "Privasi lokal • file tetap dalam kendalimu" to "Privacidad local • tus archivos siguen bajo tu control",
+            "Offline dan privat" to "Sin conexión y privado",
+            "Kembali" to "Atrás",
+            "File" to "Archivo",
+            "Siap diproses" to "Listo para procesar",
+            "Hasil: " to "Resultado: ",
+            "Belum memilih lokasi penyimpanan" to "No se ha elegido una ubicación de salida",
+            "Pilih file" to "Elegir archivos",
+            "Ganti file" to "Cambiar archivos",
+            "Hapus file terpilih" to "Eliminar archivos seleccionados",
+            "Pilih lokasi penyimpanan" to "Elegir ubicación de salida",
+            "Jalankan proses" to "Ejecutar proceso",
+            "Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber." to "Nota: solo se ejecutarán las herramientas implementadas. Las demás no modificarán los archivos originales.",
+            "Belum ada dokumen aktif" to "No hay ningún documento activo",
+            "Satu dokumen PDF dipilih" to "Se ha seleccionado un PDF",
+            "Lokasi penyimpanan hasil selalu dipilih melalui pemilih file Android saat ekspor." to "Elige la ubicación de salida mediante el selector de archivos de Android al exportar.",
+            "Aplikasi tidak membuat Document Vault. Kamu memilih sendiri lokasi setiap hasil ekspor." to "La aplicación no crea una bóveda de documentos. Tú eliges dónde guardar cada exportación.",
+            "Cache teks sementara disimpan di cache privat aplikasi dan dapat dihapus oleh sistem." to "El texto extraído temporal se guarda en la caché privada de la aplicación y se puede borrar.",
+            "Kualitas kompresi default: " to "Calidad de compresión predeterminada: ",
+            "Kualitas gambar default: " to "Calidad de imagen predeterminada: ",
+            "Status cache: " to "Estado de la caché: ",
+            "sedang dibersihkan" to "borrándose",
+            "kosong" to "vacía",
+            "berisi data" to "contiene datos",
+            "Pembaca PDF" to "Lector de PDF",
+            "Halaman " to "Página ",
+            " dari " to " de ",
+            "Pratinjau halaman PDF" to "Vista previa de página PDF",
+            "Pilih folder output" to "Elegir carpeta de salida",
+            "Folder output" to "Carpeta de salida",
+            "Folder output dipilih" to "Carpeta de salida seleccionada",
+            "Belum ada folder output" to "No hay carpeta de salida",
+            "Aktivitas lokal" to "Actividad local",
+            "Semua pemrosesan dilakukan di perangkat ini." to "Todo el procesamiento se realiza en este dispositivo.",
+            "Folder output default berhasil dipilih." to "La carpeta de salida predeterminada se ha seleccionado correctamente.",
+            "PDF berhasil dibuat dan disimpan di lokasi yang kamu pilih." to "El PDF se creó y guardó en la ubicación elegida.",
+            "Penyimpanan dibatalkan. Dokumen sumber tidak diubah." to "Guardado cancelado. El documento original no se modificó.",
+            "Hasil ekstraksi teks berhasil disimpan di lokasi pilihanmu." to "El texto extraído se guardó en la ubicación elegida.",
+            "Penyimpanan dibatalkan." to "Guardado cancelado.",
+            "File berhasil dipilih. Tentukan lokasi hasil, lalu jalankan proses." to "Archivo seleccionado. Elige una ubicación de salida y ejecuta el proceso.",
+            "Dokumen Word dipilih. Tentukan lokasi hasil, lalu jalankan proses." to "Documento Word seleccionado. Elige una ubicación de salida y ejecuta el proceso.",
+            "Lokasi penyimpanan hasil sudah dipilih." to "Ubicación de salida seleccionada.",
+            "Lokasi penyimpanan Word sudah dipilih." to "Ubicación de salida de Word seleccionada.",
+            "Lokasi penyimpanan teks sudah dipilih." to "Ubicación de salida de texto seleccionada.",
+            "Pilih minimal dua file PDF untuk digabungkan." to "Selecciona al menos dos archivos PDF para unirlos.",
+            "Pilih file terlebih dahulu." to "Selecciona primero los archivos.",
+            "Pilih folder output atau lokasi penyimpanan hasil terlebih dahulu." to "Elige primero una carpeta o ubicación de salida.",
+            "Fitur belum tersedia." to "Esta función aún no está disponible.",
+            "Memproses " to "Procesando ",
+            " secara lokal…" to " localmente…",
+            " selesai. Hasil disimpan di lokasi pilihanmu." to " completado. El resultado se guardó en la ubicación elegida.",
+            "Proses gagal: " to "Error en el proceso: ",
+            "Membaca PDF di background…" to "Leyendo el PDF en segundo plano…",
+            "Hasil dibuka dari cache • " to "Resultado abierto desde la caché • ",
+            " halaman." to " páginas.",
+            "Selesai • " to "Completado • ",
+            " halaman • OCR " to " páginas • OCR ",
+            " halaman scan." to " páginas escaneadas.",
+            "Gagal membaca PDF: " to "Error al leer el PDF: ",
+            "Tidak dapat membuka pratinjau: " to "No se puede abrir la vista previa: ",
+            "Gagal merender halaman: " to "Error al renderizar la página: ",
+            "Sedang membersihkan cache ekstraksi…" to "Borrando la caché de extracción…",
+            "Cache ekstraksi berhasil dibersihkan dan diverifikasi kosong." to "La caché de extracción se borró y se verificó que está vacía.",
+            "Masih ada item cache yang belum terhapus." to "Quedan elementos de caché sin borrar.",
+            "Gagal membersihkan cache: " to "Error al borrar la caché: "
+        )
+        return if (language == "en") en[value] ?: enMore[value] ?: extraEn[value] ?: value else if (language == "es") es[value] ?: esMore[value] ?: extraEs[value] ?: value else value
     }
 
 @Composable
@@ -504,7 +638,7 @@ class MainActivity : ComponentActivity() {
                         Text(tr("Privasi lokal • file tetap dalam kendalimu", language), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Default.Shield, contentDescription = "Offline dan privat",
+                    Icon(Icons.Default.Shield, contentDescription = tr("Offline dan privat", language),
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.height(12.dp))
@@ -512,7 +646,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     activeTool != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { activeTool = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali") }
+                            IconButton(onClick = { activeTool = null }) { Icon(Icons.Default.ArrowBack, contentDescription = tr("Kembali", language)) }
                             Text(tr(activeTool!!.title, language), style = MaterialTheme.typography.titleLarge)
                         }
                         Text(tr(activeTool!!.subtitle, language), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -522,12 +656,12 @@ class MainActivity : ComponentActivity() {
                                 Text(tr("Pengaturan proses", language), style = MaterialTheme.typography.titleMedium)
                                 when (activeTool!!.title) {
                                     "Kompres PDF" -> {
-                                        Text("Kualitas hasil: ${compressionQuality.toInt()}%")
+                                        Text(tr("Kualitas hasil", language) + ": ${compressionQuality.toInt()}%")
                                         Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 25f..100f)
                                         Text(tr("Kualitas rendah mengurangi resolusi dan ukuran file. Halaman dikonversi menjadi gambar; teks hasil tidak lagi dapat dipilih atau dicari.", language))
                                     }
                                     "Gambar ke PDF" -> {
-                                        Text("Kualitas gambar: ${imageQuality.toInt()}%")
+                                        Text(tr("Kualitas gambar", language) + ": ${imageQuality.toInt()}%")
                                         Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
                                         Text(tr("Sumber gambar dipilih dari penyimpanan; file asli tidak diubah.", language))
                                     }
@@ -617,13 +751,13 @@ class MainActivity : ComponentActivity() {
                                     stagedFiles.forEachIndexed { index, uri ->
                                         ListItem(
                                             headlineContent = { Text(getDisplayName(uri), maxLines = 2) },
-                                            supportingContent = { Text(if (stagedFiles.size > 1) "File ${index + 1} dari ${stagedFiles.size}" else "Siap diproses") },
+                                            supportingContent = { Text(if (stagedFiles.size > 1) "${tr("File", language)} ${index + 1} ${tr("dari", language)} ${stagedFiles.size}" else tr("Siap diproses", language)) },
                                             leadingContent = { Icon(if (activeTool!!.title == "Gambar ke PDF") Icons.Default.Image else Icons.Default.InsertDriveFile, null) },
                                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                                         )
                                     }
                                 }
-                                Text("Hasil: ${outputDestination?.let { getDisplayName(it) } ?: "Belum memilih lokasi penyimpanan"}",
+                                Text("${tr("Hasil: ", language)}${outputDestination?.let { getDisplayName(it) } ?: tr("Belum memilih lokasi penyimpanan", language)}",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
@@ -635,8 +769,8 @@ class MainActivity : ComponentActivity() {
                                             else -> picker.launch(arrayOf("application/pdf"))
                                         }
                                     }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.FolderOpen, contentDescription = "Pilih file")
-                                        Spacer(Modifier.width(6.dp)); Text(if (stagedFiles.isEmpty()) "Pilih file" else "Ganti file")
+                                        Icon(Icons.Default.FolderOpen, contentDescription = tr("Pilih file", language))
+                                        Spacer(Modifier.width(6.dp)); Text(if (stagedFiles.isEmpty()) tr("Pilih file", language) else tr("Ganti file", language))
                                     }
                                     FilledTonalIconButton(onClick = {
                                         stagedFiles = emptyList()
@@ -646,7 +780,7 @@ class MainActivity : ComponentActivity() {
                                         outputDestination = null
                                         status = "Daftar file dan lokasi hasil dikosongkan."
                                     }, enabled = stagedFiles.isNotEmpty() || outputDestination != null) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Hapus file terpilih")
+                                        Icon(Icons.Default.Delete, contentDescription = tr("Hapus file terpilih", language))
                                     }
                                     FilledTonalIconButton(onClick = {
                                         val name = when (activeTool!!.title) {
@@ -668,14 +802,14 @@ class MainActivity : ComponentActivity() {
                                             else -> pdfDestinationPicker.launch(name)
                                         }
                                     }, enabled = stagedFiles.isNotEmpty()) {
-                                        Icon(Icons.Default.SaveAs, contentDescription = "Pilih lokasi penyimpanan")
+                                        Icon(Icons.Default.SaveAs, contentDescription = tr("Pilih lokasi penyimpanan", language))
                                     }
                                     FilledIconButton(onClick = { scope.launch { executeStagedProcess() } },
                                         enabled = !readingPdf && stagedFiles.isNotEmpty() && (outputDestination != null || outputFolderUri != null) &&
                                             (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
                                             (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6) &&
                                             (activeTool!!.title != "Edit & anotasi" || annotationText.isNotBlank() || signatureStrokes.isNotEmpty())) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = "Jalankan proses")
+                                        Icon(Icons.Default.PlayArrow, contentDescription = tr("Jalankan proses", language))
                                     }
                                 }
                                 Text(tr("Urutan: pilih file → pilih lokasi hasil → jalankan. File asli tidak diubah.", language),
@@ -690,7 +824,7 @@ class MainActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(tr("Semua alat", language), style = MaterialTheme.typography.titleLarge)
                             FilledTonalButton(onClick = { outputFolderPicker.launch(outputFolderUri) }) {
-                                Icon(Icons.Default.Folder, contentDescription = "Pilih folder output")
+                                Icon(Icons.Default.Folder, contentDescription = tr("Pilih folder output", language))
                                 Spacer(Modifier.width(6.dp)); Text(tr("Folder output", language))
                             }
                         }
@@ -728,7 +862,7 @@ class MainActivity : ComponentActivity() {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
-                                Text(if (selected == null) "Belum ada dokumen aktif" else "Satu dokumen PDF dipilih",
+                                Text(if (selected == null) tr("Belum ada dokumen aktif", language) else tr("Satu dokumen PDF dipilih",
                                     style = MaterialTheme.typography.titleMedium)
                                 OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
                                     Text(tr("Pilih dokumen dari perangkat", language))
@@ -794,9 +928,9 @@ class MainActivity : ComponentActivity() {
                                         SegmentedButton(selected = language == item.first, onClick = { language = item.first; context.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).edit().putString("language", item.first).apply() }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(item.second) }
                                     }
                                 }
-                                Text("Kualitas kompresi default: ${compressionQuality.toInt()}%")
+                                Text(tr("Kualitas kompresi default: ", language) + "${compressionQuality.toInt()}%")
                                 Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 25f..100f)
-                                Text("Kualitas gambar default: ${imageQuality.toInt()}%")
+                                Text(tr("Kualitas gambar default: ", language) + "${imageQuality.toInt()}%")
                                 Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
                                 HorizontalDivider()
                                 Text(tr("Penyimpanan", language), style = MaterialTheme.typography.titleMedium)
@@ -820,7 +954,7 @@ class MainActivity : ComponentActivity() {
                                     if (clearingCache) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text(tr("Membersihkan cache…", language)) }
                                     else Text(tr("Bersihkan cache ekstraksi", language))
                                 }
-                                Text("Status cache: ${if (clearingCache) "sedang dibersihkan" else if (cacheDir.resolve("pdf-text-cache").listFiles().isNullOrEmpty()) "kosong" else "berisi data"}", style = MaterialTheme.typography.bodySmall)
+                                Text("${tr("Status cache: ", language)}${tr(if (clearingCache) "sedang dibersihkan" else if (cacheDir.resolve("pdf-text-cache").listFiles().isNullOrEmpty()) "kosong" else "berisi data", language)}", style = MaterialTheme.typography.bodySmall)
                                 Text(tr("Versi 0.3.0 • Offline PDF Machine", language), style = MaterialTheme.typography.labelSmall)
                             }
                         }
@@ -830,7 +964,7 @@ class MainActivity : ComponentActivity() {
                 if ((currentTab != "Beranda" || activeTool != null) && status.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Card(Modifier.fillMaxWidth()) {
-                        Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(tr(status, language), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -847,7 +981,7 @@ class MainActivity : ComponentActivity() {
                 title = { Text(tr("Pembaca PDF", language)) },
                 text = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Halaman ${viewerPage + 1} dari $viewerPageCount")
+                        Text("${tr("Halaman ", language)}${viewerPage + 1}${tr(" dari ", language)}$viewerPageCount")
                         Spacer(Modifier.height(8.dp))
                         val bmp = viewerBitmap
                         if (bmp != null && !bmp.isRecycled) {
