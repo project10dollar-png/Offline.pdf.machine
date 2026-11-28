@@ -24,6 +24,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // Legacy binary .doc (HWPF) reader; DOCX layout is parsed locally from OOXML.
+    implementation("org.apache.poi:poi:5.2.5")
     // Bundled offline Latin text-recognition model.
     implementation("com.google.mlkit:text-recognition:16.0.1")
 }
