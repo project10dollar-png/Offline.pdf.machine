@@ -25,6 +25,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -35,6 +38,8 @@ import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -157,18 +162,40 @@ class MainActivity : ComponentActivity() {
         var pendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var pendingExtractedText by remember { mutableStateOf("") }
         var readingPdf by remember { mutableStateOf(false) }
+        var currentTab by remember { mutableStateOf("Beranda") }
+        var searchQuery by remember { mutableStateOf("") }
+        var activeTool by remember { mutableStateOf<PdfTool?>(null) }
+        var showViewer by remember { mutableStateOf(false) }
+        var viewerPage by remember { mutableIntStateOf(0) }
+        var viewerPageCount by remember { mutableIntStateOf(0) }
+        var viewerBitmap by remember { mutableStateOf<Bitmap?>(null) }
+        var compressionQuality by remember { mutableFloatStateOf(70f) }
+        var imageQuality by remember { mutableFloatStateOf(85f) }
+        var selectedPages by remember { mutableStateOf("1-") }
+        var recentActions by remember { mutableStateOf(listOf<String>()) }
         val scope = rememberCoroutineScope()
+        val context = androidx.compose.ui.platform.LocalContext.current
+
+        fun recordAction(label: String) {
+            recentActions = (listOf(label + " • baru saja") + recentActions).take(30)
+            context.getSharedPreferences("pdf_machine_history", MODE_PRIVATE)
+                .edit().putString("items", recentActions.joinToString("\n")).apply()
+        }
+        LaunchedEffect(Unit) {
+            recentActions = context.getSharedPreferences("pdf_machine_history", MODE_PRIVATE)
+                .getString("items", "")?.lines()?.filter { it.isNotBlank() } ?: emptyList()
+        }
+
         val pdfSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
             val sources = pendingImages
             pendingImages = emptyList()
             if (destination != null && sources.isNotEmpty()) scope.launch {
                 status = try {
                     createPdfFromImages(sources, destination)
+                    recordAction("Gambar ke PDF")
                     "PDF berhasil dibuat dan disimpan di lokasi yang kamu pilih."
                 } catch (e: Exception) { "Gagal membuat PDF: " + (e.message ?: "kesalahan tidak diketahui") }
-            } else if (destination == null) {
-                status = "Penyimpanan dibatalkan. Dokumen sumber tidak diubah."
-            }
+            } else if (destination == null) status = "Penyimpanan dibatalkan. Dokumen sumber tidak diubah."
         }
         val textSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { destination ->
             if (destination != null) scope.launch {
@@ -178,146 +205,371 @@ class MainActivity : ComponentActivity() {
                         contentResolver.openOutputStream(destination, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(text) }
                             ?: error("Lokasi penyimpanan tidak dapat dibuka")
                     }
+                    recordAction("Ekstrak teks / OCR")
                     "Hasil ekstraksi teks berhasil disimpan di lokasi pilihanmu."
                 } catch (e: Exception) { "Gagal menyimpan teks: " + (e.message ?: "kesalahan tidak diketahui") }
-            } else {
-                status = "Penyimpanan dibatalkan."
-            }
+            } else status = "Penyimpanan dibatalkan."
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             selected = it
-            if (it != null) status = "Dokumen PDF berhasil dipilih."
+            if (it != null) { status = "Dokumen PDF berhasil dipilih."; currentTab = "Dokumen" }
         }
         val images = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
-            if (list.isNotEmpty()) {
-                pendingImages = list
-                pdfSavePicker.launch("gambar-menjadi-pdf.pdf")
+            if (list.isNotEmpty()) { pendingImages = list; pdfSavePicker.launch("gambar-menjadi-pdf.pdf") }
+        }
+
+        val tools = remember {
+            listOf(
+                PdfTool("Gabungkan PDF", "Satukan beberapa dokumen"),
+                PdfTool("Pisahkan PDF", "Ambil halaman tertentu"),
+                PdfTool("Kompres PDF", "Kurangi ukuran file"),
+                PdfTool("PDF ke Word", "Konversi dokumen"),
+                PdfTool("Word ke PDF", "Buat PDF dari Word"),
+                PdfTool("Gambar ke PDF", "Ubah foto menjadi PDF"),
+                PdfTool("OCR offline", "Kenali teks dari scan"),
+                PdfTool("Edit & anotasi", "Tandai dan isi dokumen"),
+                PdfTool("Tanda tangan", "Bubuhkan tanda tangan"),
+                PdfTool("Proteksi PDF", "Atur kata sandi dokumen")
+            )
+        }
+        val filteredTools = tools.filter {
+            it.title.contains(searchQuery, ignoreCase = true) ||
+                it.subtitle.contains(searchQuery, ignoreCase = true)
+        }
+
+        fun beginExtraction() {
+            val uri = selected ?: return
+            if (!readingPdf) scope.launch {
+                readingPdf = true
+                status = "Membaca PDF di background…"
+                try {
+                    val result = extractTextOptimized(uri) { done, total, scanned ->
+                        status = "Membaca halaman $done/$total • OCR pada $scanned halaman scan"
+                    }
+                    pendingExtractedText = result.text
+                    status = if (result.fromCache) "Hasil dibuka dari cache • ${result.pageCount} halaman."
+                        else "Selesai • ${result.pageCount} halaman • OCR ${result.scannedPages} halaman scan."
+                    textSavePicker.launch("hasil-ekstraksi.txt")
+                } catch (e: Exception) {
+                    status = "Gagal membaca PDF: " + (e.message ?: "kesalahan")
+                } finally { readingPdf = false }
             }
         }
 
-        val tools = listOf(
-            PdfTool("Gabungkan PDF", "Satukan beberapa dokumen"),
-            PdfTool("Pisahkan PDF", "Ambil halaman tertentu"),
-            PdfTool("Kompres PDF", "Kurangi ukuran file"),
-            PdfTool("PDF ke Word", "Konversi dokumen"),
-            PdfTool("Word ke PDF", "Buat PDF dari Word"),
-            PdfTool("Gambar ke PDF", "Ubah foto menjadi PDF"),
-            PdfTool("OCR offline", "Kenali teks dari scan"),
-            PdfTool("Edit & anotasi", "Tandai dan isi dokumen"),
-            PdfTool("Tanda tangan", "Bubuhkan tanda tangan"),
-            PdfTool("Proteksi PDF", "Atur kata sandi dokumen")
+        fun openViewer() {
+            val uri = selected ?: return
+            scope.launch {
+                try {
+                    val count = withContext(Dispatchers.IO) {
+                        val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka")
+                        PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { it.numberOfPages }
+                    }
+                    viewerPageCount = count
+                    viewerPage = 0
+                    showViewer = true
+                } catch (e: Exception) { status = "Tidak dapat membuka pratinjau: ${e.message}" }
+            }
+        }
+
+        LaunchedEffect(showViewer, viewerPage, selected) {
+            val uri = selected
+            if (showViewer && uri != null && viewerPageCount > 0) {
+                viewerBitmap?.recycle()
+                viewerBitmap = null
+                try { viewerBitmap = withContext(Dispatchers.IO) { renderPdfPage(uri, viewerPage) } }
+                catch (e: Exception) { status = "Gagal merender halaman: ${e.message}" }
+            }
+        }
+        DisposableEffect(viewerBitmap) {
+            onDispose { /* Bitmap diganti/didaur ulang saat halaman berubah atau dialog ditutup. */ }
+        }
+
+        val tileColors = listOf(
+            Color(0xFF2563EB), Color(0xFF0D9488), Color(0xFF7C3AED), Color(0xFF2563A6),
+            Color(0xFF0891B2), Color(0xFF16A34A), Color(0xFFCA8A04), Color(0xFFDB6B18),
+            Color(0xFFDB2777), Color(0xFF475569)
         )
 
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)
-        ) {
-            Text("Offline PDF Machine", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(4.dp))
-            Text("Pemrosesan lokal • kamu menentukan lokasi hasil akhir", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(14.dp))
-
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Dokumen Anda", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (selected == null) "Belum ada PDF yang dipilih" else "Satu dokumen PDF telah dipilih",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = { picker.launch(arrayOf("application/pdf")) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pilih dokumen PDF")
-                    }
-                    if (selected != null) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = {
-                                    if (!readingPdf) scope.launch {
-                                        readingPdf = true
-                                        status = "Membaca PDF di background…"
-                                        try {
-                                            val result = extractTextOptimized(selected!!) { done, total, scanned ->
-                                                status = "Membaca halaman " + done + "/" + total + " • OCR pada " + scanned + " halaman scan"
-                                            }
-                                            pendingExtractedText = result.text
-                                            status = if (result.fromCache) "Hasil dibuka dari cache • " + result.pageCount + " halaman."
-                                                else "Selesai • " + result.pageCount + " halaman • OCR " + result.scannedPages + " halaman scan."
-                                            textSavePicker.launch("hasil-ekstraksi.txt")
-                                        } catch (e: Exception) {
-                                            status = "Gagal membaca PDF: " + (e.message ?: "kesalahan")
-                                        } finally {
-                                            readingPdf = false
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Ekstrak teks") }
-                            TextButton(
-                                onClick = { if (!readingPdf) scope.launch {
-                                    readingPdf = true
-                                    status = "Membaca informasi PDF…"
-                                    try { status = readInfo(selected!!) }
-                                    catch (e: Exception) { status = "Gagal: " + (e.message ?: "kesalahan") }
-                                    finally { readingPdf = false }
-                                } },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Info PDF") }
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    listOf("Beranda", "Dokumen", "Riwayat", "Pengaturan").forEach { tab ->
+                        val icon = when (tab) {
+                            "Beranda" -> Icons.Default.Home
+                            "Dokumen" -> Icons.Default.Folder
+                            "Riwayat" -> Icons.Default.History
+                            else -> Icons.Default.Settings
                         }
+                        NavigationBarItem(
+                            selected = currentTab == tab,
+                            onClick = { currentTab = tab; activeTool = null },
+                            icon = { Icon(icon, contentDescription = tab) },
+                            label = { Text(tab) }
+                        )
                     }
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-            Text("Semua alat", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(10.dp))
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                items(tools) { tool ->
-                    val available = tool.title == "Gambar ke PDF"
-                    val tileColor = when (tool.title) {
-                        "Gabungkan PDF" -> Color(0xFF2563EB)
-                        "Pisahkan PDF" -> Color(0xFF0D9488)
-                        "Kompres PDF" -> Color(0xFF7C3AED)
-                        "PDF ke Word" -> Color(0xFF2563A6)
-                        "Word ke PDF" -> Color(0xFF0891B2)
-                        "Gambar ke PDF" -> Color(0xFF16A34A)
-                        "OCR offline" -> Color(0xFFCA8A04)
-                        "Edit & anotasi" -> Color(0xFFDB6B18)
-                        "Tanda tangan" -> Color(0xFFDB2777)
-                        else -> Color(0xFF475569)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Offline PDF Machine", style = MaterialTheme.typography.headlineSmall)
+                        Text("Privasi lokal • file tetap dalam kendalimu", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    ExplodingToolCard(
-                        tool = tool,
-                        tileColor = tileColor,
-                        available = available,
-                        onAction = {
-                            if (available) {
-                                images.launch(arrayOf("image/*"))
-                            } else {
-                                status = "${tool.title}: fitur ini ditampilkan di dashboard dan sedang dalam pengembangan."
+                    Icon(Icons.Default.Shield, contentDescription = "Offline dan privat",
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+
+                when {
+                    activeTool != null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { activeTool = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali") }
+                            Text(activeTool!!.title, style = MaterialTheme.typography.titleLarge)
+                        }
+                        Text(activeTool!!.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(12.dp))
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Pengaturan proses", style = MaterialTheme.typography.titleMedium)
+                                when (activeTool!!.title) {
+                                    "Kompres PDF" -> {
+                                        Text("Kualitas keluaran: ${compressionQuality.toInt()}%")
+                                        Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 10f..100f)
+                                        Text("Nilai lebih rendah dapat menghasilkan file lebih kecil dengan potensi penurunan kualitas.")
+                                    }
+                                    "Gambar ke PDF" -> {
+                                        Text("Kualitas gambar: ${imageQuality.toInt()}%")
+                                        Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
+                                        Text("Sumber gambar dipilih dari penyimpanan; file asli tidak diubah.")
+                                    }
+                                    "Pisahkan PDF", "Ekstrak halaman" -> {
+                                        Text("Rentang halaman")
+                                        OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("Contoh: 1-3, 5, 8-10") })
+                                    }
+                                    else -> Text("Pilih dokumen dan atur opsi sebelum menjalankan proses. Pengaturan ini disiapkan untuk alur alat terkait.")
+                                }
+                                if (selected != null) {
+                                    Text("Dokumen sumber: PDF telah dipilih", style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                    OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Pilih dokumen PDF")
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        when (activeTool!!.title) {
+                                            "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
+                                            "OCR offline" -> beginExtraction()
+                                            else -> status = "${activeTool!!.title}: layar pengaturan tersedia; mesin pemrosesan alat ini belum diimplementasikan."
+                                        }
+                                        recordAction("Membuka ${activeTool!!.title}")
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !readingPdf
+                                ) { Text(if (activeTool!!.title == "Gambar ke PDF") "Pilih gambar dan buat PDF" else if (activeTool!!.title == "OCR offline") "Jalankan OCR / ekstrak teks" else "Siapkan proses") }
                             }
                         }
-                    )
+                        Spacer(Modifier.height(12.dp))
+                        Text("Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    currentTab == "Beranda" -> {
+                        OutlinedTextField(
+                            value = searchQuery, onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            placeholder = { Text("Cari alat PDF…") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Hapus pencarian") } }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Dokumen aktif", style = MaterialTheme.typography.titleMedium)
+                                    Text(if (selected == null) "Belum ada dokumen dipilih" else "1 PDF siap dibuka",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                FilledTonalButton(onClick = { picker.launch(arrayOf("application/pdf")) }) { Text("Pilih PDF") }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("Semua alat", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(filteredTools) { tool ->
+                                val index = tools.indexOf(tool)
+                                ExplodingToolCard(tool, tileColors[index], tool.title == "Gambar ke PDF" || tool.title == "OCR offline") {
+                                    activeTool = tool
+                                }
+                            }
+                        }
+                    }
+
+                    currentTab == "Dokumen" -> {
+                        Text("Dokumen", style = MaterialTheme.typography.headlineSmall)
+                        Text("Pilih PDF dari penyimpanan perangkat. Tidak ada vault tersembunyi atau unggahan.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(14.dp))
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                                Text(if (selected == null) "Belum ada dokumen aktif" else "Satu dokumen PDF dipilih",
+                                    style = MaterialTheme.typography.titleMedium)
+                                OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Pilih dokumen dari perangkat")
+                                }
+                                if (selected != null) {
+                                    Button(onClick = { openViewer() }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.Visibility, null); Spacer(Modifier.width(8.dp)); Text("Baca PDF")
+                                    }
+                                    OutlinedButton(onClick = { beginExtraction() }, modifier = Modifier.fillMaxWidth(), enabled = !readingPdf) {
+                                        Text("Ekstrak teks / OCR")
+                                    }
+                                    OutlinedButton(onClick = {
+                                        scope.launch { try { status = readInfo(selected!!) } catch (e: Exception) { status = "Gagal: ${e.message}" } }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Informasi dokumen") }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Lokasi penyimpanan hasil selalu dipilih melalui pemilih file Android saat ekspor.", style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    currentTab == "Riwayat" -> {
+                        Text("Riwayat aktivitas", style = MaterialTheme.typography.headlineSmall)
+                        Text("Riwayat lokal di perangkat ini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(12.dp))
+                        if (recentActions.isEmpty()) {
+                            Card(Modifier.fillMaxWidth()) { Text("Belum ada aktivitas.", Modifier.padding(16.dp)) }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = {
+                                    recentActions = emptyList()
+                                    context.getSharedPreferences("pdf_machine_history", MODE_PRIVATE).edit().remove("items").apply()
+                                }) { Text("Hapus riwayat") }
+                            }
+                            recentActions.forEach { item ->
+                                ListItem(
+                                    headlineContent = { Text(item.substringBefore(" •")) },
+                                    supportingContent = { Text(item.substringAfter(" •", "Aktivitas lokal")) },
+                                    leadingContent = { Icon(Icons.Default.History, null) }
+                                )
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Text("Pengaturan", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(12.dp))
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text("Privasi dokumen", style = MaterialTheme.typography.titleMedium)
+                                        Text("Pemrosesan berlangsung di perangkat; tidak ada unggahan otomatis.", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                HorizontalDivider()
+                                Text("Kualitas kompresi default: ${compressionQuality.toInt()}%")
+                                Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 10f..100f)
+                                Text("Kualitas gambar default: ${imageQuality.toInt()}%")
+                                Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
+                                HorizontalDivider()
+                                Text("Penyimpanan", style = MaterialTheme.typography.titleMedium)
+                                Text("Aplikasi tidak membuat Document Vault. Kamu memilih sendiri lokasi setiap hasil ekspor.")
+                                Text("Cache teks sementara disimpan di cache privat aplikasi dan dapat dihapus oleh sistem.")
+                                OutlinedButton(onClick = {
+                                    cacheDir.resolve("pdf-text-cache").deleteRecursively()
+                                    status = "Cache ekstraksi lokal dibersihkan."
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Bersihkan cache ekstraksi") }
+                                Text("Versi 0.3.0 • Offline PDF Machine", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
 
-            Spacer(Modifier.height(8.dp))
-            Card(Modifier.fillMaxWidth()) {
-                Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+        if (showViewer) {
+            AlertDialog(
+                onDismissRequest = {
+                    showViewer = false
+                    viewerBitmap?.recycle()
+                    viewerBitmap = null
+                },
+                title = { Text("Pembaca PDF") },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Halaman ${viewerPage + 1} dari $viewerPageCount")
+                        Spacer(Modifier.height(8.dp))
+                        val bmp = viewerBitmap
+                        if (bmp != null && !bmp.isRecycled) {
+                            androidx.compose.foundation.Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Pratinjau halaman PDF",
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                            )
+                        } else {
+                            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { if (viewerPage > 0) viewerPage-- }, enabled = viewerPage > 0) {
+                                Icon(Icons.Default.ChevronLeft, "Halaman sebelumnya")
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { if (viewerPage < viewerPageCount - 1) viewerPage++ }, enabled = viewerPage < viewerPageCount - 1) {
+                                Icon(Icons.Default.ChevronRight, "Halaman berikutnya")
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = {
+                    showViewer = false
+                    viewerBitmap?.recycle()
+                    viewerBitmap = null
+                }) { Text("Tutup") } }
+            )
+        }
+    }
+
+    private suspend fun renderPdfPage(uri: Uri, pageIndex: Int): Bitmap {
+        val descriptor = contentResolver.openFileDescriptor(uri, "r") ?: error("File PDF tidak mendukung pembacaan acak")
+        descriptor.use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val page = renderer.openPage(pageIndex)
+                try {
+                    val scale = (1800f / maxOf(page.width, page.height).toFloat()).coerceAtMost(2f)
+                    val bitmap = Bitmap.createBitmap(
+                        (page.width * scale).toInt().coerceAtLeast(1),
+                        (page.height * scale).toInt().coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888
+                    )
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    return bitmap
+                } finally { page.close() }
             }
-            Spacer(Modifier.height(6.dp))
-            Text("Versi 0.2.0 • pemrosesan lokal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
