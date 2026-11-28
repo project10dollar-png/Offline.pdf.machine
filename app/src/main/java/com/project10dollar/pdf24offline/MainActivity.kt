@@ -27,6 +27,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+private data class PdfTool(val title: String, val subtitle: String)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,57 +38,139 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PdfHome() {
-        var status by remember { mutableStateOf("Siap. Dokumen diproses secara lokal.") }
+        var status by remember { mutableStateOf("Semua pemrosesan dilakukan di perangkat ini.") }
         var selected by remember { mutableStateOf<Uri?>(null) }
         val scope = rememberCoroutineScope()
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             selected = it
-            if (it != null) status = "PDF dipilih."
+            if (it != null) status = "Dokumen PDF berhasil dipilih."
         }
         val images = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
             if (list.isNotEmpty()) scope.launch {
                 status = try {
                     createPdfFromImages(list)
-                    "PDF berhasil dibuat dari " + list.size + " gambar. Periksa folder file aplikasi."
-                } catch (e: Exception) { "Gagal: " + e.message }
+                    "PDF berhasil dibuat dari " + list.size + " gambar. File tersimpan di folder aplikasi."
+                } catch (e: Exception) { "Gagal membuat PDF: " + (e.message ?: "kesalahan tidak diketahui") }
             }
         }
-        val actions = listOf("Pilih PDF", "PDF ke TXT", "Info PDF", "Gambar ke PDF")
-        Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Text("PDF24 Offline", style = MaterialTheme.typography.headlineMedium)
-            Text("Alat PDF lokal • tanpa internet")
-            Spacer(Modifier.height(16.dp))
-            Card(Modifier.fillMaxWidth()) { Text(status, Modifier.padding(16.dp)) }
-            Spacer(Modifier.height(16.dp))
-            LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                items(actions) { action ->
-                    ElevatedCard(onClick = {
-                        when (action) {
-                            "Pilih PDF" -> picker.launch(arrayOf("application/pdf"))
-                            "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
-                            "PDF ke TXT" -> {
-                                val u = selected
-                                if (u == null) status = "Pilih PDF terlebih dahulu." else scope.launch {
-                                    status = try { extractText(u) } catch (e: Exception) { "Gagal: " + e.message }
-                                }
-                            }
-                            "Info PDF" -> {
-                                val u = selected
-                                if (u == null) status = "Pilih PDF terlebih dahulu." else scope.launch {
-                                    status = try { readInfo(u) } catch (e: Exception) { "Gagal: " + e.message }
-                                }
-                            }
-                        }
-                    }) {
-                        Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(when(action) { "Gambar ke PDF" -> Icons.Default.Image; "PDF ke TXT" -> Icons.Default.TextSnippet; "Info PDF" -> Icons.Default.Info; else -> Icons.Default.PictureAsPdf }, null)
-                            Spacer(Modifier.height(8.dp))
-                            Text(action)
+
+        val tools = listOf(
+            PdfTool("Gabungkan PDF", "Satukan beberapa dokumen"),
+            PdfTool("Pisahkan PDF", "Ambil halaman tertentu"),
+            PdfTool("Kompres PDF", "Kurangi ukuran file"),
+            PdfTool("PDF ke Word", "Konversi dokumen"),
+            PdfTool("Word ke PDF", "Buat PDF dari Word"),
+            PdfTool("Gambar ke PDF", "Ubah foto menjadi PDF"),
+            PdfTool("OCR offline", "Kenali teks dari scan"),
+            PdfTool("Edit & anotasi", "Tandai dan isi dokumen"),
+            PdfTool("Tanda tangan", "Bubuhkan tanda tangan"),
+            PdfTool("Proteksi PDF", "Atur kata sandi dokumen")
+        )
+
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Text("Offline PDF Machine", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(4.dp))
+            Text("10 alat PDF • bekerja tanpa internet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(14.dp))
+
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Dokumen Anda", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (selected == null) "Belum ada PDF yang dipilih" else "Satu dokumen PDF telah dipilih",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { picker.launch(arrayOf("application/pdf")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Pilih dokumen PDF")
+                    }
+                    if (selected != null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = { scope.launch {
+                                    status = try { extractText(selected!!) } catch (e: Exception) { "Gagal: " + (e.message ?: "kesalahan") }
+                                } },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Ekstrak teks") }
+                            TextButton(
+                                onClick = { scope.launch {
+                                    status = try { readInfo(selected!!) } catch (e: Exception) { "Gagal: " + (e.message ?: "kesalahan") }
+                                } },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Info PDF") }
                         }
                     }
                 }
             }
-            Text("Versi 0.1.0 — fondasi awal", style = MaterialTheme.typography.labelSmall)
+
+            Spacer(Modifier.height(16.dp))
+            Text("Semua alat", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(10.dp))
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(tools) { tool ->
+                    val available = tool.title == "Gambar ke PDF"
+                    ElevatedCard(
+                        onClick = {
+                            if (available) {
+                                images.launch(arrayOf("image/*"))
+                            } else {
+                                status = "${tool.title}: fitur ini ditampilkan di dashboard dan sedang dalam pengembangan."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(14.dp),
+                            horizontalAlignment = Alignment.Start,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = when (tool.title) {
+                                    "Gambar ke PDF" -> Icons.Default.Image
+                                    "PDF ke Word", "Word ke PDF" -> Icons.Default.Description
+                                    "OCR offline" -> Icons.Default.TextSnippet
+                                    "Edit & anotasi" -> Icons.Default.Edit
+                                    "Tanda tangan" -> Icons.Default.Draw
+                                    "Proteksi PDF" -> Icons.Default.Lock
+                                    "Pisahkan PDF" -> Icons.Default.ContentCut
+                                    "Kompres PDF" -> Icons.Default.Compress
+                                    else -> Icons.Default.PictureAsPdf
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(tool.title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (available) "Tersedia sekarang" else "Segera hadir",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Card(Modifier.fillMaxWidth()) {
+                Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Versi 0.2.0 • pemrosesan lokal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -111,7 +195,8 @@ class MainActivity : ComponentActivity() {
         val pdf = PdfDocument()
         try {
             uris.forEachIndexed { index, uri ->
-                val bitmap = contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("Gambar tidak dapat dibaca")
+                val stream = contentResolver.openInputStream(uri) ?: error("Gambar tidak dapat dibaca")
+                val bitmap = stream.use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("Gambar tidak dapat dibaca")
                 val pageInfo = PdfDocument.PageInfo.Builder(bitmap.width.coerceAtLeast(1), bitmap.height.coerceAtLeast(1), index + 1).create()
                 val page = pdf.startPage(pageInfo)
                 page.canvas.drawBitmap(bitmap, 0f, 0f, null)
