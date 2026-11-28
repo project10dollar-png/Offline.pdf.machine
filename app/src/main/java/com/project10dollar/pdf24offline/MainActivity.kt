@@ -84,8 +84,8 @@ private fun ExplodingToolCard(
     tool: PdfTool,
     tileColor: Color,
     available: Boolean,
-    onAction: () -> Unit,
-    language: String
+    language: String,
+    onAction: () -> Unit
 ) {
     var exploding by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -833,7 +833,7 @@ class MainActivity : ComponentActivity() {
 
 
     private suspend fun convertDocxToPdf(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
-        val zip = contentResolver.openInputStream(uri)?.use { ZipInputStream(it) } ?: error("Dokumen Word tidak dapat dibuka.")
+        val zip = ZipInputStream(contentResolver.openInputStream(uri) ?: error("Dokumen Word tidak dapat dibuka."))
         var xml: String? = null
         zip.use { archive -> while (true) { val entry = archive.nextEntry ?: break; if (entry.name == "word/document.xml") { xml = archive.readBytes().toString(Charsets.UTF_8); break } } }
         val raw = xml ?: error("File DOCX tidak valid.")
