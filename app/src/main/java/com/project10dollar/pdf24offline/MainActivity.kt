@@ -602,7 +602,7 @@ class MainActivity : ComponentActivity() {
                                         when (activeTool!!.title) {
                                             "Gabungkan PDF" -> mergePicker.launch(arrayOf("application/pdf"))
                                             "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
-                                            "Word ke PDF" -> wordInputPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                                            "Word ke PDF" -> wordInputPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword", "application/x-msword"))
                                             else -> picker.launch(arrayOf("application/pdf"))
                                         }
                                     }, modifier = Modifier.weight(1f)) {
@@ -848,7 +848,7 @@ class MainActivity : ComponentActivity() {
 
 
     private data class WordRun(val text: String, val bold: Boolean, val italic: Boolean, val underline: Boolean, val sizePt: Float, val color: Int)
-    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float)
+    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float, val images: List<Bitmap> = emptyList())
 
     private suspend fun convertDocxToPdf(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
         val fileName = getDisplayName(uri).lowercase()
