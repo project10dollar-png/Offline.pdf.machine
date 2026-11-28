@@ -491,6 +491,31 @@ class MainActivity : ComponentActivity() {
                                             supportingText = { Text("Minimal 6 karakter. Diproses di perangkat.") },
                                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
                                     }
+                                    "Edit & anotasi" -> {
+                                        OutlinedTextField(value = annotationText, onValueChange = { annotationText = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text(tr("Teks anotasi", language)) },
+                                            placeholder = { Text(tr("Ketik catatan yang ingin ditambahkan ke PDF", language)) })
+                                        Text(tr("Gambar anotasi atau sorotan di area berikut:", language))
+                                        Canvas(Modifier.fillMaxWidth().height(130.dp).pointerInput(Unit) {
+                                            detectDragGestures(
+                                                onDragStart = { p -> signatureStrokes = signatureStrokes + listOf(listOf(Offset(p.x / size.width, p.y / size.height))) },
+                                                onDrag = { c, _ -> c.consume(); val p = Offset(c.position.x / size.width, c.position.y / size.height); if (signatureStrokes.isNotEmpty()) signatureStrokes = signatureStrokes.dropLast(1) + listOf(signatureStrokes.last() + p) }
+                                            )
+                                        }) {
+                                            drawRect(Color.White)
+                                            signatureStrokes.forEach { stroke ->
+                                                if (stroke.size > 1) {
+                                                    val path = Path().apply { moveTo(stroke.first().x * size.width, stroke.first().y * size.height); stroke.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) } }
+                                                    drawPath(path, Color(0xFFE53935), style = Stroke(width = 3.dp.toPx()))
+                                                }
+                                            }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            TextButton(onClick = { signatureStrokes = emptyList(); annotationText = "" }) { Text(tr("Hapus anotasi", language)) }
+                                        }
+                                        OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text(tr("Halaman anotasi (contoh: 1)", language)) })
+                                    }
                                     "Tanda tangan" -> {
                                         Text("Gambar tanda tangan di area berikut:")
                                         Canvas(
