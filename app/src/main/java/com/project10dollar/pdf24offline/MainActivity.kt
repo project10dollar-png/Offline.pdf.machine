@@ -71,6 +71,8 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
+import android.text.style.TypefaceSpan
+import android.text.style.LeadingMarginSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.AlignmentSpan
@@ -848,9 +850,9 @@ class MainActivity : ComponentActivity() {
 
 
 
-    private data class WordRun(val text: String, val bold: Boolean, val italic: Boolean, val underline: Boolean, val sizePt: Float, val color: Int)
+    private data class WordRun(val text: String, val bold: Boolean, val italic: Boolean, val underline: Boolean, val sizePt: Float, val color: Int, val fontFamily: String = "sans-serif")
     private data class WordInlineImage(val bitmap: Bitmap, val widthPt: Float, val heightPt: Float)
-    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float, val images: List<WordInlineImage> = emptyList())
+    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float, val images: List<WordInlineImage> = emptyList(), val pageBreakBefore: Boolean = false)
 
     private suspend fun convertDocxToPdf(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
         val fileName = getDisplayName(uri).lowercase()
@@ -866,7 +868,7 @@ class MainActivity : ComponentActivity() {
             val stream = contentResolver.openInputStream(uri) ?: error("Dokumen Word tidak dapat dibuka.")
             val text = stream.use { input -> HWPFDocument(input).use { doc -> WordExtractor(doc).use { it.text } } }
             paragraphs = text.replace("\r", "").split("\n").filter { it.isNotBlank() }.map {
-                WordParagraph(listOf(WordRun(it, false, false, false, 11f, android.graphics.Color.BLACK)),
+                WordParagraph(listOf(WordRun(it, false, false, false, 11f, android.graphics.Color.BLACK, "serif")),
                     Layout.Alignment.ALIGN_NORMAL, 0f, 6f, 1.0f, 0f, 0f)
             }
         } else {
@@ -920,7 +922,8 @@ class MainActivity : ComponentActivity() {
                         val size = Regex("<w:sz\\b[^>]*w:val=\"(\\d+)\"").find(rPr)?.groupValues?.get(1)?.toFloatOrNull()?.div(2f) ?: 11f
                         val hex = Regex("<w:color\\b[^>]*w:val=\"([0-9A-Fa-f]{6})\"").find(rPr)?.groupValues?.get(1)
                         val color = hex?.toLongOrNull(16)?.toInt()?.let { android.graphics.Color.rgb((it shr 16) and 255, (it shr 8) and 255, it and 255) } ?: android.graphics.Color.BLACK
-                        runs.add(WordRun(text, bold, italic, underline, size, color))
+                        val font = Regex("<w:rFonts\\b[^>]*w:ascii=\"([^\"]+)\"").find(rPr)?.groupValues?.get(1) ?: "sans-serif"
+                        runs.add(WordRun(text, bold, italic, underline, size, color, font))
                     }
                 }
                 val inlineImages = Regex("<a:blip\\b[^>]*r:embed=\"([^\"]+)\"").findAll(p).mapNotNull { match ->
@@ -933,7 +936,7 @@ class MainActivity : ComponentActivity() {
                     val h = extent?.groupValues?.get(2)?.toFloatOrNull()?.div(12700f) ?: (w * bitmap.height / bitmap.width)
                     WordInlineImage(bitmap, w, h)
                 }.toList()
-                if (runs.isEmpty() && inlineImages.isEmpty()) null else WordParagraph(runs, alignment, before, after, line, left, first, inlineImages)
+                if (runs.isEmpty() && inlineImages.isEmpty()) null else WordParagraph(runs, alignment, before, after, line, left, first, inlineImages, Regex("<w:pageBreakBefore\\b").containsMatchIn(pPr) || Regex("<w:br\\b[^>]*w:type=\"page\"").containsMatchIn(p))
             }
             require(entries.containsKey("word/document.xml")) { "DOCX tidak valid." }
         }
@@ -963,10 +966,13 @@ class MainActivity : ComponentActivity() {
                     if (run.underline) builder.setSpan(UnderlineSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     builder.setSpan(AbsoluteSizeSpan(run.sizePt.toInt().coerceAtLeast(5), true), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     builder.setSpan(ForegroundColorSpan(run.color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    builder.setSpan(TypefaceSpan(run.fontFamily), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
                 val indent = (paragraph.leftIndentPt + paragraph.firstIndentPt).toInt().coerceAtLeast(0)
                 val layoutWidth = (contentWidth - indent).coerceAtLeast(40)
+                if (paragraph.pageBreakBefore && y > marginTop) newPage()
+                if (builder.isNotEmpty() && paragraph.firstIndentPt != 0f) builder.setSpan(LeadingMarginSpan.Standard(paragraph.firstIndentPt.toInt(), 0), 0, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val layout = if (builder.isNotEmpty()) StaticLayout.Builder.obtain(builder, 0, builder.length, paint, layoutWidth)
                     .setAlignment(paragraph.alignment).setIncludePad(false)
                     .setLineSpacing(0f, paragraph.lineSpacing.coerceIn(0.7f, 3f)).build() else null
