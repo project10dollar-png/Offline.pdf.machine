@@ -57,6 +57,11 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -183,6 +188,8 @@ class MainActivity : ComponentActivity() {
         var recentActions by remember { mutableStateOf(listOf<String>()) }
         var pendingOperation by remember { mutableStateOf("") }
         var pendingMergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var protectPassword by remember { mutableStateOf("") }
+        var clearingCache by remember { mutableStateOf(false) }
         var signatureStrokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -240,12 +247,14 @@ class MainActivity : ComponentActivity() {
                         "split" -> splitPdf(selected ?: error("Pilih PDF terlebih dahulu"), selectedPages, destination)
                         "compress" -> compressPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, compressionQuality.toInt())
                         "sign" -> signPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, signatureStrokes, selectedPages)
+                        "protect" -> protectPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, protectPassword)
                         else -> error("Operasi tidak dikenal")
                     }
                     val label = when (operation) {
                         "merge" -> "Gabungkan PDF"
                         "split" -> "Pisahkan PDF"
                         "compress" -> "Kompres PDF"
+                        "protect" -> "Proteksi PDF"
                         else -> "Tanda tangan"
                     }
                     recordAction(label)
@@ -258,9 +267,19 @@ class MainActivity : ComponentActivity() {
         val mergePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
             if (list.size >= 2) {
                 pendingMergeUris = list
-                pendingOperation = "merge"
-                operationSavePicker.launch("dokumen-gabungan.pdf")
+                status = "${list.size} file PDF dipilih. Periksa daftar sebelum menggabungkan."
             } else if (list.isNotEmpty()) status = "Pilih minimal dua file PDF untuk digabungkan."
+        }
+        val wordSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { destination ->
+            val source = selected
+            if (destination != null && source != null) scope.launch {
+                status = "Mengonversi PDF ke Word secara offline…"
+                try {
+                    convertPdfToDocx(source, destination)
+                    recordAction("PDF ke Word")
+                    status = "Konversi PDF ke Word selesai. Dokumen Word disimpan di lokasi pilihanmu."
+                } catch (e: Exception) { status = "Konversi PDF ke Word gagal: " + (e.message ?: "kesalahan tidak diketahui") }
+            } else if (destination == null) status = "Penyimpanan dibatalkan. PDF sumber tetap utuh."
         }
 
         val tools = remember {
@@ -396,6 +415,12 @@ class MainActivity : ComponentActivity() {
                                         OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
                                             modifier = Modifier.fillMaxWidth(), label = { Text("Contoh: 1-3, 5, 8-10") })
                                     }
+                                    "Proteksi PDF" -> {
+                                        OutlinedTextField(value = protectPassword, onValueChange = { protectPassword = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("Kata sandi untuk membuka PDF") },
+                                            supportingText = { Text("Minimal 6 karakter. Diproses di perangkat.") },
+                                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
+                                    }
                                     "Tanda tangan" -> {
                                         Text("Gambar tanda tangan di area berikut:")
                                         Canvas(
@@ -438,8 +463,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                     else -> Text("Pilih dokumen dan atur opsi sebelum menjalankan proses.")
                                 }
-                                if (selected != null) {
-                                    Text("Dokumen sumber: PDF telah dipilih", style = MaterialTheme.typography.bodySmall)
+                                val activeUris = when (activeTool!!.title) {
+                                    "Gabungkan PDF" -> pendingMergeUris
+                                    "Gambar ke PDF" -> pendingImages
+                                    else -> listOfNotNull(selected)
+                                }
+                                Text("File aktif (${activeUris.size})", style = MaterialTheme.typography.titleSmall)
+                                if (activeUris.isEmpty()) Text("Belum ada file dipilih untuk menu ini.", style = MaterialTheme.typography.bodySmall)
+                                else activeUris.forEachIndexed { index, uri -> Text("${index + 1}. ${getDisplayName(uri)}", style = MaterialTheme.typography.bodySmall) }
+                                if (selected != null && activeTool!!.title !in setOf("Gabungkan PDF", "Gambar ke PDF")) {
+                                    Text("PDF sumber siap diproses.", style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Pilih dokumen PDF")
@@ -452,16 +485,22 @@ class MainActivity : ComponentActivity() {
                                             "Pisahkan PDF" -> { pendingOperation = "split"; operationSavePicker.launch("halaman-terpisah.pdf") }
                                             "Kompres PDF" -> { pendingOperation = "compress"; operationSavePicker.launch("pdf-terkompresi.pdf") }
                                             "Tanda tangan" -> { pendingOperation = "sign"; operationSavePicker.launch("pdf-bertanda-tangan.pdf") }
+                                            "Proteksi PDF" -> if (protectPassword.length < 6) status = "Kata sandi minimal 6 karakter." else { pendingOperation = "protect"; operationSavePicker.launch("pdf-terproteksi.pdf") }
+                                            "PDF ke Word" -> if (selected == null) status = "Pilih PDF sumber terlebih dahulu." else wordSavePicker.launch("dokumen-hasil.docx")
                                             "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
                                             "OCR offline" -> beginExtraction()
                                             else -> status = "${activeTool!!.title}: backend belum tersedia."
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = !readingPdf && (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty())
+                                    enabled = !readingPdf && (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
+                                        (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6) &&
+                                        (activeTool!!.title != "Gabungkan PDF" || pendingMergeUris.size < 2)
                                 ) {
                                     Text(when (activeTool!!.title) {
-                                        "Gabungkan PDF" -> "Pilih minimal 2 PDF lalu gabungkan"
+                                        "Gabungkan PDF" -> "Pilih beberapa PDF"
+                                        "PDF ke Word" -> "Konversi ke Word dan simpan"
+                                        "Proteksi PDF" -> "Lindungi PDF dengan kata sandi"
                                         "Pisahkan PDF" -> "Pisahkan dan simpan PDF"
                                         "Kompres PDF" -> "Kompres dan simpan PDF"
                                         "Tanda tangan" -> "Terapkan tanda tangan dan simpan"
@@ -473,6 +512,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
+                        if (activeTool!!.title == "Gabungkan PDF" && pendingMergeUris.size >= 2) {
+                            Button(onClick = { pendingOperation = "merge"; operationSavePicker.launch("dokumen-gabungan.pdf") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Gabungkan ${pendingMergeUris.size} PDF dan simpan")
+                            }
+                        }
                         Text("Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
@@ -506,7 +550,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             items(filteredTools) { tool ->
                                 val index = tools.indexOf(tool)
-                                ExplodingToolCard(tool, tileColors[index], tool.title in setOf("Gabungkan PDF", "Pisahkan PDF", "Kompres PDF", "Gambar ke PDF", "OCR offline", "Tanda tangan")) {
+                                ExplodingToolCard(tool, tileColors[index], tool.title in setOf("Gabungkan PDF", "Pisahkan PDF", "Kompres PDF", "PDF ke Word", "Proteksi PDF", "Gambar ke PDF", "OCR offline", "Tanda tangan")) {
                                     activeTool = tool
                                 }
                             }
@@ -590,9 +634,24 @@ class MainActivity : ComponentActivity() {
                                 Text("Aplikasi tidak membuat Document Vault. Kamu memilih sendiri lokasi setiap hasil ekspor.")
                                 Text("Cache teks sementara disimpan di cache privat aplikasi dan dapat dihapus oleh sistem.")
                                 OutlinedButton(onClick = {
-                                    cacheDir.resolve("pdf-text-cache").deleteRecursively()
-                                    status = "Cache ekstraksi lokal dibersihkan."
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Bersihkan cache ekstraksi") }
+                                    if (!clearingCache) scope.launch {
+                                        clearingCache = true
+                                        status = "Sedang membersihkan cache ekstraksi…"
+                                        try {
+                                            val empty = withContext(Dispatchers.IO) {
+                                                val dir = cacheDir.resolve("pdf-text-cache")
+                                                dir.deleteRecursively()
+                                                dir.listFiles().isNullOrEmpty()
+                                            }
+                                            status = if (empty) "Cache ekstraksi berhasil dibersihkan dan diverifikasi kosong." else "Masih ada item cache yang belum terhapus."
+                                        } catch (e: Exception) { status = "Gagal membersihkan cache: ${e.message ?: "kesalahan tidak diketahui"}" }
+                                        finally { clearingCache = false }
+                                    }
+                                }, modifier = Modifier.fillMaxWidth(), enabled = !clearingCache) {
+                                    if (clearingCache) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Membersihkan cache…") }
+                                    else Text("Bersihkan cache ekstraksi")
+                                }
+                                Text("Status cache: ${if (clearingCache) "sedang dibersihkan" else if (cacheDir.resolve("pdf-text-cache").listFiles().isNullOrEmpty()) "kosong" else "berisi data"}", style = MaterialTheme.typography.bodySmall)
                                 Text("Versi 0.3.0 • Offline PDF Machine", style = MaterialTheme.typography.labelSmall)
                             }
                         }
@@ -652,6 +711,43 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+
+    private fun getDisplayName(uri: Uri): String {
+        var name: String? = null
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) { val i = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = cursor.getString(i) }
+        }
+        return name?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "Dokumen tanpa nama")
+    }
+
+    private fun escapeXml(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+
+    private suspend fun convertPdfToDocx(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
+        val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
+        val extracted = PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { PDFTextStripper().getText(it) }
+        val paragraphs = extracted.replace("\r", "").split("\n").joinToString("") { line -> "<w:p><w:r><w:t xml:space=\"preserve\">${escapeXml(line)}</w:t></w:r></w:p>" }
+        val output = contentResolver.openOutputStream(destination, "w") ?: error("Lokasi DOCX tidak dapat dibuka.")
+        ZipOutputStream(output).use { zip ->
+            fun add(name: String, data: String) { zip.putNextEntry(ZipEntry(name)); zip.write(data.toByteArray(Charsets.UTF_8)); zip.closeEntry() }
+            add("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")
+            add("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>")
+            add("word/document.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>$paragraphs<w:sectPr/></w:body></w:document>")
+        }
+    }
+
+    private suspend fun protectPdf(uri: Uri, destination: Uri, password: String) = withContext(Dispatchers.IO) {
+        require(password.length >= 6) { "Kata sandi minimal 6 karakter." }
+        val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
+        PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { document ->
+            val policy = StandardProtectionPolicy(UUID.randomUUID().toString(), password, AccessPermission())
+            policy.encryptionKeyLength = 128
+            policy.permissions = AccessPermission()
+            document.protect(policy)
+            val output = contentResolver.openOutputStream(destination, "w") ?: error("Lokasi penyimpanan tidak dapat dibuka.")
+            output.use { document.save(it) }
+        }
+    }
 
     private suspend fun mergePdfs(uris: List<Uri>, destination: Uri) = withContext(Dispatchers.IO) {
         require(uris.size >= 2) { "Pilih minimal dua PDF." }
