@@ -351,9 +351,35 @@ class MainActivity : ComponentActivity() {
             Color(0xFFDB2777), Color(0xFF475569)
         )
 
-        Scaffold(
+        Box(Modifier.fillMaxSize()) {
+            Canvas(Modifier.matchParentSize()) {
+                drawRect(Color(0xFFFFF9FD))
+                drawCircle(
+                    color = Color(0xFFB8A2E8).copy(alpha = 0.13f),
+                    radius = size.minDimension * 0.58f,
+                    center = Offset(size.width * 0.98f, size.height * 0.10f)
+                )
+                drawCircle(
+                    color = Color(0xFF80CBC4).copy(alpha = 0.11f),
+                    radius = size.minDimension * 0.48f,
+                    center = Offset(size.width * 0.02f, size.height * 0.52f)
+                )
+                drawCircle(
+                    color = Color(0xFFF2B6D2).copy(alpha = 0.10f),
+                    radius = size.minDimension * 0.42f,
+                    center = Offset(size.width * 0.94f, size.height * 0.91f)
+                )
+                drawCircle(
+                    color = Color(0xFFB8A2E8).copy(alpha = 0.07f),
+                    radius = size.minDimension * 0.22f,
+                    center = Offset(size.width * 0.18f, size.height * 0.92f)
+                )
+            }
+            Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = Color(0xFFF3EDF7)) {
                     listOf("Beranda", "Dokumen", "Riwayat", "Pengaturan").forEach { tab ->
                         val icon = when (tab) {
                             "Beranda" -> Icons.Default.Home
@@ -641,6 +667,7 @@ class MainActivity : ComponentActivity() {
                         Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
+            }
             }
         }
 
