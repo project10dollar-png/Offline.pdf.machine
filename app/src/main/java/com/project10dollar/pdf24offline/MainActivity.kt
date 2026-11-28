@@ -97,7 +97,7 @@ private fun tr(value: String, language: String): String {
                 val extraEn = mapOf(
             "Privasi lokal • file tetap dalam kendalimu" to "Local privacy • your files stay in your control",
             "Offline dan privat" to "Offline and private",
-            "Kembali" to "Back",
+            "Kembali" to "Back", "dari" to "of", "Kualitas hasil" to "Output quality", "Kualitas gambar" to "Image quality", "Pratinjau halaman PDF" to "PDF page preview",
             "File" to "File",
             "Siap diproses" to "Ready to process",
             "Hasil: " to "Output: ",
@@ -164,7 +164,7 @@ private fun tr(value: String, language: String): String {
         val extraEs = mapOf(
             "Privasi lokal • file tetap dalam kendalimu" to "Privacidad local • tus archivos siguen bajo tu control",
             "Offline dan privat" to "Sin conexión y privado",
-            "Kembali" to "Atrás",
+            "Kembali" to "Atrás", "dari" to "de", "Kualitas hasil" to "Calidad del resultado", "Kualitas gambar" to "Calidad de imagen", "Pratinjau halaman PDF" to "Vista previa de página PDF",
             "File" to "Archivo",
             "Siap diproses" to "Listo para procesar",
             "Hasil: " to "Resultado: ",
@@ -230,6 +230,21 @@ private fun tr(value: String, language: String): String {
         )
         return if (language == "en") en[value] ?: enMore[value] ?: extraEn[value] ?: value else if (language == "es") es[value] ?: esMore[value] ?: extraEs[value] ?: value else value
     }
+
+private fun translateStatus(value: String, language: String): String {
+    if (language == "id") return value
+    val exact = tr(value, language)
+    if (exact != value) return exact
+    val processing = Regex("^Memproses (.+) secara lokal…$").matchEntire(value)
+    if (processing != null) return tr("Memproses ", language) + tr(processing.groupValues[1], language) + tr(" secara lokal…", language)
+    val completed = Regex("^(.+) selesai\\. Hasil disimpan di lokasi pilihanmu\\.$").matchEntire(value)
+    if (completed != null) return tr(completed.groupValues[1], language) + tr(" selesai. Hasil disimpan di lokasi pilihanmu.", language)
+    val ocr = Regex("^OCR halaman (\\d+)/(\\d+) • (\\d+) halaman scan$").matchEntire(value)
+    if (ocr != null) return "OCR " + (if (language == "en") "page " else "página ") + "${ocr.groupValues[1]}/${ocr.groupValues[2]} • ${ocr.groupValues[3]} " + (if (language == "en") "scanned pages" else "páginas escaneadas")
+    val read = Regex("^Membaca halaman (\\d+)/(\\d+) • OCR pada (\\d+) halaman scan$").matchEntire(value)
+    if (read != null) return (if (language == "en") "Reading page " else "Leyendo página ") + "${read.groupValues[1]}/${read.groupValues[2]} • OCR on ${read.groupValues[3]} " + (if (language == "en") "scanned pages" else "páginas escaneadas")
+    return value
+}
 
 @Composable
 private fun ExplodingToolCard(
@@ -964,7 +979,7 @@ class MainActivity : ComponentActivity() {
                 if ((currentTab != "Beranda" || activeTool != null) && status.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Card(Modifier.fillMaxWidth()) {
-                        Text(tr(status, language), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(translateStatus(status, language), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
