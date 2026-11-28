@@ -558,11 +558,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        if (activeTool!!.title == "Gabungkan PDF" && pendingMergeUris.size >= 2) {
-                            Button(onClick = { pendingOperation = "merge"; operationSavePicker.launch("dokumen-gabungan.pdf") }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Gabungkan ${pendingMergeUris.size} PDF dan simpan")
-                            }
-                        }
                         Text("Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
@@ -579,6 +574,12 @@ class MainActivity : ComponentActivity() {
                                 val index = tools.indexOf(tool)
                                 ExplodingToolCard(tool, tileColors[index], tool.title in setOf("Gabungkan PDF", "Pisahkan PDF", "Kompres PDF", "PDF ke Word", "Proteksi PDF", "Gambar ke PDF", "OCR offline", "Tanda tangan")) {
                                     activeTool = tool
+                                    stagedFiles = emptyList()
+                                    pendingMergeUris = emptyList()
+                                    pendingImages = emptyList()
+                                    selected = null
+                                    outputDestination = null
+                                    signatureStrokes = emptyList()
                                 }
                             }
                         }
@@ -685,7 +686,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (currentTab != "Beranda" && status.isNotBlank()) {
+                if ((currentTab != "Beranda" || activeTool != null) && status.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Card(Modifier.fillMaxWidth()) {
                         Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
