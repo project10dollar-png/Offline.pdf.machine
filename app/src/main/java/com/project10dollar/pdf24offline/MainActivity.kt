@@ -72,6 +72,13 @@ import kotlinx.coroutines.ensureActive
 
 private data class PdfTool(val title: String, val subtitle: String)
 
+private fun tr(value: String, language: String): String {
+        if (language == "id") return value
+        val en = mapOf("Beranda" to "Home", "Dokumen" to "Documents", "Riwayat" to "History", "Pengaturan" to "Settings", "Semua alat" to "All tools", "Tersedia sekarang" to "Available now", "Segera hadir" to "Coming soon", "Gabungkan PDF" to "Merge PDF", "Pisahkan PDF" to "Split PDF", "Kompres PDF" to "Compress PDF", "PDF ke Word" to "PDF to Word", "Word ke PDF" to "Word to PDF", "Gambar ke PDF" to "Image to PDF", "OCR offline" to "Offline OCR", "Edit & anotasi" to "Edit & annotate", "Tanda tangan" to "Sign PDF", "Proteksi PDF" to "Protect PDF", "Bahasa antarmuka" to "Interface language", "Teks anotasi" to "Annotation text")
+        val es = mapOf("Beranda" to "Inicio", "Dokumen" to "Documentos", "Riwayat" to "Historial", "Pengaturan" to "Ajustes", "Semua alat" to "Todas las herramientas", "Tersedia sekarang" to "Disponible ahora", "Segera hadir" to "Próximamente", "Gabungkan PDF" to "Unir PDF", "Pisahkan PDF" to "Dividir PDF", "Kompres PDF" to "Comprimir PDF", "PDF ke Word" to "PDF a Word", "Word ke PDF" to "Word a PDF", "Gambar ke PDF" to "Imagen a PDF", "OCR offline" to "OCR sin conexión", "Edit & anotasi" to "Editar y anotar", "Tanda tangan" to "Firmar PDF", "Proteksi PDF" to "Proteger PDF", "Bahasa antarmuka" to "Idioma de la interfaz", "Teks anotasi" to "Texto de anotación")
+        return (if (language == "en") en[value] else es[value]) ?: value
+    }
+
 @Composable
 private fun ExplodingToolCard(
     tool: PdfTool,
@@ -449,8 +456,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Offline PDF Machine", style = MaterialTheme.typography.headlineSmall)
-                        Text("Privasi lokal • file tetap dalam kendalimu", style = MaterialTheme.typography.bodySmall,
+                        Text(tr("Offline PDF Machine", language), style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("Privasi lokal • file tetap dalam kendalimu", language), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Default.Shield, contentDescription = "Offline dan privat",
@@ -468,27 +475,27 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(12.dp))
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("Pengaturan proses", style = MaterialTheme.typography.titleMedium)
+                                Text(tr("Pengaturan proses", language), style = MaterialTheme.typography.titleMedium)
                                 when (activeTool!!.title) {
                                     "Kompres PDF" -> {
                                         Text("Kualitas hasil: ${compressionQuality.toInt()}%")
                                         Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 25f..100f)
-                                        Text("Kualitas rendah mengurangi resolusi dan ukuran file. Halaman dikonversi menjadi gambar; teks hasil tidak lagi dapat dipilih atau dicari.")
+                                        Text(tr("Kualitas rendah mengurangi resolusi dan ukuran file. Halaman dikonversi menjadi gambar; teks hasil tidak lagi dapat dipilih atau dicari.", language))
                                     }
                                     "Gambar ke PDF" -> {
                                         Text("Kualitas gambar: ${imageQuality.toInt()}%")
                                         Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
-                                        Text("Sumber gambar dipilih dari penyimpanan; file asli tidak diubah.")
+                                        Text(tr("Sumber gambar dipilih dari penyimpanan; file asli tidak diubah.", language))
                                     }
                                     "Pisahkan PDF" -> {
-                                        Text("Halaman yang akan diambil")
+                                        Text(tr("Halaman yang akan diambil", language))
                                         OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
-                                            modifier = Modifier.fillMaxWidth(), label = { Text("Contoh: 1-3, 5, 8-10") })
+                                            modifier = Modifier.fillMaxWidth(), label = { Text(tr("Contoh: 1-3, 5, 8-10", language)) })
                                     }
                                     "Proteksi PDF" -> {
                                         OutlinedTextField(value = protectPassword, onValueChange = { protectPassword = it },
-                                            modifier = Modifier.fillMaxWidth(), label = { Text("Kata sandi untuk membuka PDF") },
-                                            supportingText = { Text("Minimal 6 karakter. Diproses di perangkat.") },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text(tr("Kata sandi untuk membuka PDF", language)) },
+                                            supportingText = { Text(tr("Minimal 6 karakter. Diproses di perangkat.", language)) },
                                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
                                     }
                                     "Edit & anotasi" -> {
@@ -517,7 +524,7 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.fillMaxWidth(), label = { Text(tr("Halaman anotasi (contoh: 1)", language)) })
                                     }
                                     "Tanda tangan" -> {
-                                        Text("Gambar tanda tangan di area berikut:")
+                                        Text(tr("Gambar tanda tangan di area berikut:", language))
                                         Canvas(
                                             Modifier.fillMaxWidth().height(130.dp)
                                                 .pointerInput(Unit) {
@@ -551,16 +558,16 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                            TextButton(onClick = { signatureStrokes = emptyList() }) { Text("Hapus goresan") }
+                                            TextButton(onClick = { signatureStrokes = emptyList() }) { Text(tr("Hapus goresan", language)) }
                                         }
                                         OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
-                                            modifier = Modifier.fillMaxWidth(), label = { Text("Halaman tanda tangan (contoh: 1)") })
+                                            modifier = Modifier.fillMaxWidth(), label = { Text(tr("Halaman tanda tangan (contoh: 1)", language)) })
                                     }
-                                    else -> Text("Pilih dokumen dan atur opsi sebelum menjalankan proses.")
+                                    else -> Text(tr("Pilih dokumen dan atur opsi sebelum menjalankan proses.", language))
                                 }
-                                Text("File yang dipilih", style = MaterialTheme.typography.titleSmall)
+                                Text(tr("File yang dipilih", language), style = MaterialTheme.typography.titleSmall)
                                 if (stagedFiles.isEmpty()) {
-                                    Text("Belum ada file. Pilih file untuk memulai.", style = MaterialTheme.typography.bodySmall,
+                                    Text(tr("Belum ada file. Pilih file untuk memulai.", language), style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 } else {
                                     stagedFiles.forEachIndexed { index, uri ->
@@ -580,7 +587,7 @@ class MainActivity : ComponentActivity() {
                                         when (activeTool!!.title) {
                                             "Gabungkan PDF" -> mergePicker.launch(arrayOf("application/pdf"))
                                             "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
-                                            "Word ke PDF" -> wordInputPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword"))
+                                            "Word ke PDF" -> wordInputPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
                                             else -> picker.launch(arrayOf("application/pdf"))
                                         }
                                     }, modifier = Modifier.weight(1f)) {
@@ -627,16 +634,16 @@ class MainActivity : ComponentActivity() {
                                         Icon(Icons.Default.PlayArrow, contentDescription = "Jalankan proses")
                                     }
                                 }
-                                Text("Urutan: pilih file → pilih lokasi hasil → jalankan. File asli tidak diubah.",
+                                Text(tr("Urutan: pilih file → pilih lokasi hasil → jalankan. File asli tidak diubah.", language),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Catatan: hanya fitur yang sudah tersedia yang akan mengeksekusi proses. Fitur lain tidak akan mengubah file sumber.", language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     currentTab == "Beranda" -> {
-                        Text("Semua alat", style = MaterialTheme.typography.titleLarge)
+                        Text(tr("Semua alat", language), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(8.dp))
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
@@ -660,8 +667,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     currentTab == "Dokumen" -> {
-                        Text("Dokumen", style = MaterialTheme.typography.headlineSmall)
-                        Text("Pilih PDF dari penyimpanan perangkat. Tidak ada vault tersembunyi atau unggahan.", style = MaterialTheme.typography.bodySmall,
+                        Text(tr("Dokumen", language), style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("Pilih PDF dari penyimpanan perangkat. Tidak ada vault tersembunyi atau unggahan.", language), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(14.dp))
                         Card(Modifier.fillMaxWidth()) {
@@ -670,37 +677,37 @@ class MainActivity : ComponentActivity() {
                                 Text(if (selected == null) "Belum ada dokumen aktif" else "Satu dokumen PDF dipilih",
                                     style = MaterialTheme.typography.titleMedium)
                                 OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Pilih dokumen dari perangkat")
+                                    Text(tr("Pilih dokumen dari perangkat", language))
                                 }
                                 if (selected != null) {
                                     Button(onClick = { openViewer() }, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.Visibility, null); Spacer(Modifier.width(8.dp)); Text("Baca PDF")
+                                        Icon(Icons.Default.Visibility, null); Spacer(Modifier.width(8.dp)); Text(tr("Baca PDF", language))
                                     }
                                     OutlinedButton(onClick = { beginExtraction() }, modifier = Modifier.fillMaxWidth(), enabled = !readingPdf) {
-                                        Text("Ekstrak teks / OCR")
+                                        Text(tr("Ekstrak teks / OCR", language))
                                     }
                                     OutlinedButton(onClick = {
                                         scope.launch { try { status = readInfo(selected!!) } catch (e: Exception) { status = "Gagal: ${e.message}" } }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Informasi dokumen") }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text(tr("Informasi dokumen", language)) }
                                 }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("Lokasi penyimpanan hasil selalu dipilih melalui pemilih file Android saat ekspor.", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Lokasi penyimpanan hasil selalu dipilih melalui pemilih file Android saat ekspor.", language), style = MaterialTheme.typography.bodySmall)
                     }
 
                     currentTab == "Riwayat" -> {
-                        Text("Riwayat aktivitas", style = MaterialTheme.typography.headlineSmall)
-                        Text("Riwayat lokal di perangkat ini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Riwayat aktivitas", language), style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("Riwayat lokal di perangkat ini.", language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
                         if (recentActions.isEmpty()) {
-                            Card(Modifier.fillMaxWidth()) { Text("Belum ada aktivitas.", Modifier.padding(16.dp)) }
+                            Card(Modifier.fillMaxWidth()) { Text(tr("Belum ada aktivitas.", language), Modifier.padding(16.dp)) }
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = {
                                     recentActions = emptyList()
                                     context.getSharedPreferences("pdf_machine_history", MODE_PRIVATE).edit().remove("items").apply()
-                                }) { Text("Hapus riwayat") }
+                                }) { Text(tr("Hapus riwayat", language)) }
                             }
                             recentActions.forEach { item ->
                                 ListItem(
@@ -714,7 +721,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     else -> {
-                        Text("Pengaturan", style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("Pengaturan", language), style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.height(12.dp))
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -722,12 +729,12 @@ class MainActivity : ComponentActivity() {
                                     Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
-                                        Text("Privasi dokumen", style = MaterialTheme.typography.titleMedium)
-                                        Text("Pemrosesan berlangsung di perangkat; tidak ada unggahan otomatis.", style = MaterialTheme.typography.bodySmall)
+                                        Text(tr("Privasi dokumen", language), style = MaterialTheme.typography.titleMedium)
+                                        Text(tr("Pemrosesan berlangsung di perangkat; tidak ada unggahan otomatis.", language), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                                 HorizontalDivider()
-                                Text("Bahasa antarmuka", style = MaterialTheme.typography.titleMedium)
+                                Text(tr("Bahasa antarmuka", language), style = MaterialTheme.typography.titleMedium)
                                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                     listOf("id" to "Indonesia", "en" to "English", "es" to "Español").forEachIndexed { index, item ->
                                         SegmentedButton(selected = language == item.first, onClick = { language = item.first; context.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).edit().putString("language", item.first).apply() }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(item.second) }
@@ -738,9 +745,9 @@ class MainActivity : ComponentActivity() {
                                 Text("Kualitas gambar default: ${imageQuality.toInt()}%")
                                 Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
                                 HorizontalDivider()
-                                Text("Penyimpanan", style = MaterialTheme.typography.titleMedium)
-                                Text("Aplikasi tidak membuat Document Vault. Kamu memilih sendiri lokasi setiap hasil ekspor.")
-                                Text("Cache teks sementara disimpan di cache privat aplikasi dan dapat dihapus oleh sistem.")
+                                Text(tr("Penyimpanan", language), style = MaterialTheme.typography.titleMedium)
+                                Text(tr("Aplikasi tidak membuat Document Vault. Kamu memilih sendiri lokasi setiap hasil ekspor.", language))
+                                Text(tr("Cache teks sementara disimpan di cache privat aplikasi dan dapat dihapus oleh sistem.", language))
                                 OutlinedButton(onClick = {
                                     if (!clearingCache) scope.launch {
                                         clearingCache = true
@@ -756,11 +763,11 @@ class MainActivity : ComponentActivity() {
                                         finally { clearingCache = false }
                                     }
                                 }, modifier = Modifier.fillMaxWidth(), enabled = !clearingCache) {
-                                    if (clearingCache) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Membersihkan cache…") }
-                                    else Text("Bersihkan cache ekstraksi")
+                                    if (clearingCache) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text(tr("Membersihkan cache…", language)) }
+                                    else Text(tr("Bersihkan cache ekstraksi", language))
                                 }
                                 Text("Status cache: ${if (clearingCache) "sedang dibersihkan" else if (cacheDir.resolve("pdf-text-cache").listFiles().isNullOrEmpty()) "kosong" else "berisi data"}", style = MaterialTheme.typography.bodySmall)
-                                Text("Versi 0.3.0 • Offline PDF Machine", style = MaterialTheme.typography.labelSmall)
+                                Text(tr("Versi 0.3.0 • Offline PDF Machine", language), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -783,7 +790,7 @@ class MainActivity : ComponentActivity() {
                     viewerBitmap?.recycle()
                     viewerBitmap = null
                 },
-                title = { Text("Pembaca PDF") },
+                title = { Text(tr("Pembaca PDF", language)) },
                 text = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Halaman ${viewerPage + 1} dari $viewerPageCount")
@@ -817,7 +824,7 @@ class MainActivity : ComponentActivity() {
                     showViewer = false
                     viewerBitmap?.recycle()
                     viewerBitmap = null
-                }) { Text("Tutup") } }
+                }) { Text(tr("Tutup", language)) } }
             )
         }
     }
@@ -873,13 +880,6 @@ class MainActivity : ComponentActivity() {
             }
             contentResolver.openOutputStream(destination, "w")?.use { document.save(it) } ?: error("Lokasi hasil tidak dapat dibuka.")
         }
-    }
-
-    private fun tr(value: String, language: String): String {
-        if (language == "id") return value
-        val en = mapOf("Beranda" to "Home", "Dokumen" to "Documents", "Riwayat" to "History", "Pengaturan" to "Settings", "Semua alat" to "All tools", "Tersedia sekarang" to "Available now", "Segera hadir" to "Coming soon", "Gabungkan PDF" to "Merge PDF", "Pisahkan PDF" to "Split PDF", "Kompres PDF" to "Compress PDF", "PDF ke Word" to "PDF to Word", "Word ke PDF" to "Word to PDF", "Gambar ke PDF" to "Image to PDF", "OCR offline" to "Offline OCR", "Edit & anotasi" to "Edit & annotate", "Tanda tangan" to "Sign PDF", "Proteksi PDF" to "Protect PDF", "Bahasa antarmuka" to "Interface language", "Teks anotasi" to "Annotation text")
-        val es = mapOf("Beranda" to "Inicio", "Dokumen" to "Documentos", "Riwayat" to "Historial", "Pengaturan" to "Ajustes", "Semua alat" to "Todas las herramientas", "Tersedia sekarang" to "Disponible ahora", "Segera hadir" to "Próximamente", "Gabungkan PDF" to "Unir PDF", "Pisahkan PDF" to "Dividir PDF", "Kompres PDF" to "Comprimir PDF", "PDF ke Word" to "PDF a Word", "Word ke PDF" to "Word a PDF", "Gambar ke PDF" to "Imagen a PDF", "OCR offline" to "OCR sin conexión", "Edit & anotasi" to "Editar y anotar", "Tanda tangan" to "Firmar PDF", "Proteksi PDF" to "Proteger PDF", "Bahasa antarmuka" to "Idioma de la interfaz", "Teks anotasi" to "Texto de anotación")
-        return (if (language == "en") en[value] else es[value]) ?: value
     }
 
     private fun getDisplayName(uri: Uri): String {
