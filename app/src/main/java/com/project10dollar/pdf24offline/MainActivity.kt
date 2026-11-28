@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
         var pendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var pendingExtractedText by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
+        var pendingExtractedText by remember { mutableStateOf("") }
         val pdfSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
             val sources = pendingImages
             pendingImages = emptyList()
@@ -156,8 +157,10 @@ class MainActivity : ComponentActivity() {
             if (destination != null) scope.launch {
                 status = try {
                     val text = pendingExtractedText
-                    contentResolver.openOutputStream(destination, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(text) }
-                        ?: error("Lokasi penyimpanan tidak dapat dibuka")
+                    withContext(Dispatchers.IO) {
+                        contentResolver.openOutputStream(destination, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(text) }
+                            ?: error("Lokasi penyimpanan tidak dapat dibuka")
+                    }
                     "Hasil ekstraksi teks berhasil disimpan di lokasi pilihanmu."
                 } catch (e: Exception) { "Gagal menyimpan teks: " + (e.message ?: "kesalahan tidak diketahui") }
             } else {
