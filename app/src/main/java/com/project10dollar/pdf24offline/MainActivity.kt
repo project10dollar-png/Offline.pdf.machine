@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -335,9 +336,9 @@ class MainActivity : ComponentActivity() {
         val cacheFile = File(cacheDir, "pdf-text-cache/" + cacheKey(uri) + ".txt")
         if (cacheFile.isFile && cacheFile.length() > 0L) {
             val cached = cacheFile.readText(Charsets.UTF_8)
-            val marker = metadata.first + "\\n"
+            val marker = metadata.first + "\n"
             if (cached.startsWith(marker)) {
-                val pageCountLineEnd = cached.indexOf('\\n', marker.length)
+                val pageCountLineEnd = cached.indexOf('\n', marker.length)
                 if (pageCountLineEnd > marker.length) {
                     val cachedPageCount = cached.substring(marker.length, pageCountLineEnd).toIntOrNull() ?: -1
                     return@withContext ExtractionResult(cached.substring(pageCountLineEnd + 1), cachedPageCount, 0, true)
@@ -395,7 +396,7 @@ class MainActivity : ComponentActivity() {
             val text = output.toString().trim()
             cacheFile.parentFile?.mkdirs()
             prunePdfTextCache(cacheFile.parentFile!!)
-            cacheFile.writeText(metadata.first + "\\n" + pageCount + "\\n" + text, Charsets.UTF_8)
+            cacheFile.writeText(metadata.first + "\n" + pageCount + "\n" + text, Charsets.UTF_8)
             ExtractionResult(text, pageCount, scannedPages, false)
         } finally {
             renderer?.close()
@@ -421,12 +422,12 @@ class MainActivity : ComponentActivity() {
         var modified = -1L
         contentResolver.query(
             uri,
-            arrayOf(OpenableColumns.SIZE, OpenableColumns.LAST_MODIFIED),
+            arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED),
             null, null, null
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                val modifiedIndex = cursor.getColumnIndex(OpenableColumns.LAST_MODIFIED)
+                val modifiedIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
                 if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) modified = cursor.getLong(modifiedIndex)
             }
