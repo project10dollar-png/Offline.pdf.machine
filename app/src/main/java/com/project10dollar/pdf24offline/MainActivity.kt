@@ -55,6 +55,9 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import android.graphics.Typeface
+import java.util.zip.ZipInputStream
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
@@ -74,7 +77,8 @@ private fun ExplodingToolCard(
     tool: PdfTool,
     tileColor: Color,
     available: Boolean,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    language: String
 ) {
     var exploding by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -128,9 +132,9 @@ private fun ExplodingToolCard(
                     contentDescription = null,
                     tint = Color.White
                 )
-                Text(tool.title, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                Text(tr(tool.title, language), style = MaterialTheme.typography.titleSmall, color = Color.White)
                 Text(
-                    if (available) "Tersedia sekarang" else "Segera hadir",
+                    if (available) tr("Tersedia sekarang", language) else tr("Segera hadir", language),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.88f)
                 )
@@ -192,6 +196,8 @@ class MainActivity : ComponentActivity() {
         var protectPassword by remember { mutableStateOf("") }
         var clearingCache by remember { mutableStateOf(false) }
         var signatureStrokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
+        var annotationText by remember { mutableStateOf("") }
+        var language by remember { mutableStateOf(androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).getString("language", "id") ?: "id") }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -314,6 +320,8 @@ class MainActivity : ComponentActivity() {
                     "Pisahkan PDF" -> splitPdf(files.first(), selectedPages, destination)
                     "Kompres PDF" -> compressPdf(files.first(), destination, compressionQuality.toInt())
                     "PDF ke Word" -> convertPdfToDocx(files.first(), destination)
+                    "Word ke PDF" -> convertDocxToPdf(files.first(), destination)
+                    "Edit & anotasi" -> annotatePdf(files.first(), destination, annotationText, signatureStrokes, selectedPages)
                     "Gambar ke PDF" -> createPdfFromImages(files, destination)
                     "OCR offline" -> {
                         val result = extractTextOptimized(files.first()) { done, total, scanned ->
@@ -326,7 +334,6 @@ class MainActivity : ComponentActivity() {
                     }
                     "Tanda tangan" -> signPdf(files.first(), destination, signatureStrokes, selectedPages)
                     "Proteksi PDF" -> protectPdf(files.first(), destination, protectPassword)
-                    "Word ke PDF", "Edit & anotasi" -> error("Backend fitur ini belum tersedia.")
                     else -> error("Fitur belum tersedia.")
                 }
                 recordAction(tool)
@@ -431,7 +438,7 @@ class MainActivity : ComponentActivity() {
                             selected = currentTab == tab,
                             onClick = { currentTab = tab; activeTool = null },
                             icon = { Icon(icon, contentDescription = tab) },
-                            label = { Text(tab) }
+                            label = { Text(tr(tab, language)) }
                         )
                     }
                 }
@@ -455,7 +462,7 @@ class MainActivity : ComponentActivity() {
                     activeTool != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { activeTool = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali") }
-                            Text(activeTool!!.title, style = MaterialTheme.typography.titleLarge)
+                            Text(tr(activeTool!!.title, language), style = MaterialTheme.typography.titleLarge)
                         }
                         Text(activeTool!!.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
@@ -568,6 +575,8 @@ class MainActivity : ComponentActivity() {
                                     FilledTonalIconButton(onClick = {
                                         val name = when (activeTool!!.title) {
                                             "PDF ke Word" -> "hasil-konversi.docx"
+                                            "Word ke PDF" -> "word-ke-pdf.pdf"
+                                            "Edit & anotasi" -> "pdf-dengan-anotasi.pdf"
                                             "OCR offline" -> "hasil-ocr.txt"
                                             "Gambar ke PDF" -> "gambar-menjadi-pdf.pdf"
                                             "Gabungkan PDF" -> "dokumen-gabungan.pdf"
@@ -589,7 +598,7 @@ class MainActivity : ComponentActivity() {
                                         enabled = !readingPdf && stagedFiles.isNotEmpty() && outputDestination != null &&
                                             (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
                                             (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6) &&
-                                            activeTool!!.title !in setOf("Word ke PDF", "Edit & anotasi")) {
+                                            (activeTool!!.title != "Edit & anotasi" || annotationText.isNotBlank() || signatureStrokes.isNotEmpty())) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = "Jalankan proses")
                                     }
                                 }
@@ -612,7 +621,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             items(filteredTools) { tool ->
                                 val index = tools.indexOf(tool)
-                                ExplodingToolCard(tool, tileColors[index], tool.title in setOf("Gabungkan PDF", "Pisahkan PDF", "Kompres PDF", "PDF ke Word", "Proteksi PDF", "Gambar ke PDF", "OCR offline", "Tanda tangan")) {
+                                ExplodingToolCard(tool, tileColors[index], tool.title in setOf("Gabungkan PDF", "Pisahkan PDF", "Kompres PDF", "PDF ke Word", "Word ke PDF", "Proteksi PDF", "Gambar ke PDF", "OCR offline", "Edit & anotasi", "Tanda tangan"), language) {
                                     activeTool = tool
                                     stagedFiles = emptyList()
                                     pendingMergeUris = emptyList()
@@ -693,6 +702,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 HorizontalDivider()
+                                Text("Bahasa antarmuka", style = MaterialTheme.typography.titleMedium)
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    listOf("id" to "Indonesia", "en" to "English", "es" to "Español").forEachIndexed { index, item ->
+                                        SegmentedButton(selected = language == item.first, onClick = { language = item.first; context.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).edit().putString("language", item.first).apply() }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(item.second) }
+                                    }
+                                }
                                 Text("Kualitas kompresi default: ${compressionQuality.toInt()}%")
                                 Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 25f..100f)
                                 Text("Kualitas gambar default: ${imageQuality.toInt()}%")
@@ -783,6 +798,64 @@ class MainActivity : ComponentActivity() {
     }
 
 
+
+
+    private suspend fun convertDocxToPdf(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
+        val zip = contentResolver.openInputStream(uri)?.use { ZipInputStream(it) } ?: error("Dokumen Word tidak dapat dibuka.")
+        var xml: String? = null
+        zip.use { archive -> while (true) { val entry = archive.nextEntry ?: break; if (entry.name == "word/document.xml") { xml = archive.readBytes().toString(Charsets.UTF_8); break } } }
+        val raw = xml ?: error("File DOCX tidak valid.")
+        val paragraphs = raw.replace(Regex("<w:tab[^>]*/>"), "    ").replace(Regex("</w:p>"), "\n").replace(Regex("<w:br[^>]*/>"), "\n").replace(Regex("<[^>]+>"), "")
+            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").split("\n").filter { it.isNotBlank() }
+        require(paragraphs.isNotEmpty()) { "Dokumen Word tidak berisi teks." }
+        val pdf = PdfDocument()
+        try {
+            val pw = 595; val ph = 842; val margin = 48f
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+            var number = 1; var page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, number).create()); var canvas = page.canvas; var y = margin + 12f
+            fun nextPage() { pdf.finishPage(page); number++; page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, number).create()); canvas = page.canvas; y = margin + 12f }
+            paragraphs.forEach { paragraph ->
+                var line = ""
+                paragraph.split(Regex("\\s+")).forEach { word ->
+                    val candidate = if (line.isEmpty()) word else "$line $word"
+                    if (paint.measureText(candidate) > pw - margin * 2 && line.isNotEmpty()) { if (y > ph - margin) nextPage(); canvas.drawText(line, margin, y, paint); y += 16f; line = word } else line = candidate
+                }
+                if (line.isNotEmpty()) { if (y > ph - margin) nextPage(); canvas.drawText(line, margin, y, paint); y += 22f }
+            }
+            pdf.finishPage(page)
+            contentResolver.openOutputStream(destination, "w")?.use { pdf.writeTo(it) } ?: error("Lokasi PDF tidak dapat dibuka.")
+        } finally { pdf.close() }
+    }
+
+    private suspend fun annotatePdf(uri: Uri, destination: Uri, note: String, strokes: List<List<Offset>>, pageSpec: String) = withContext(Dispatchers.IO) {
+        require(note.isNotBlank() || strokes.isNotEmpty()) { "Tambahkan teks atau gambar anotasi." }
+        val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
+        PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { document ->
+            val page = document.getPage(parsePageRanges(pageSpec, document.numberOfPages).first())
+            if (note.isNotBlank()) PDPageContentStream(document, page, AppendMode.APPEND, true, true).use { c ->
+                c.beginText(); c.setFont(PDType1Font.HELVETICA, 12f); c.setNonStrokingColor(190, 35, 35); c.newLineAtOffset(48f, page.mediaBox.height - 54f); c.showText(note.take(180).replace(Regex("[^\\x20-\\x7E]"), "?")); c.endText()
+            }
+            if (strokes.isNotEmpty()) {
+                val bitmap = Bitmap.createBitmap(1200, 360, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = android.graphics.Canvas(bitmap)
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(220, 35, 45); style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
+                    strokes.forEach { stroke -> if (stroke.size > 1) { val p = android.graphics.Path(); p.moveTo(stroke.first().x * bitmap.width, stroke.first().y * bitmap.height); stroke.drop(1).forEach { p.lineTo(it.x * bitmap.width, it.y * bitmap.height) }; canvas.drawPath(p, paint) } }
+                    val bytes = java.io.ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() }
+                    val image = PDImageXObject.createFromByteArray(document, bytes, "annotation"); val w = page.mediaBox.width * 0.62f
+                    PDPageContentStream(document, page, AppendMode.APPEND, true, true).use { it.drawImage(image, 35f, 35f, w, w * 0.30f) }
+                } finally { bitmap.recycle() }
+            }
+            contentResolver.openOutputStream(destination, "w")?.use { document.save(it) } ?: error("Lokasi hasil tidak dapat dibuka.")
+        }
+    }
+
+    private fun tr(value: String, language: String): String {
+        if (language == "id") return value
+        val en = mapOf("Beranda" to "Home", "Dokumen" to "Documents", "Riwayat" to "History", "Pengaturan" to "Settings", "Semua alat" to "All tools", "Tersedia sekarang" to "Available now", "Segera hadir" to "Coming soon", "Gabungkan PDF" to "Merge PDF", "Pisahkan PDF" to "Split PDF", "Kompres PDF" to "Compress PDF", "PDF ke Word" to "PDF to Word", "Word ke PDF" to "Word to PDF", "Gambar ke PDF" to "Image to PDF", "OCR offline" to "Offline OCR", "Edit & anotasi" to "Edit & annotate", "Tanda tangan" to "Sign PDF", "Proteksi PDF" to "Protect PDF", "Bahasa antarmuka" to "Interface language", "Teks anotasi" to "Annotation text")
+        val es = mapOf("Beranda" to "Inicio", "Dokumen" to "Documentos", "Riwayat" to "Historial", "Pengaturan" to "Ajustes", "Semua alat" to "Todas las herramientas", "Tersedia sekarang" to "Disponible ahora", "Segera hadir" to "Próximamente", "Gabungkan PDF" to "Unir PDF", "Pisahkan PDF" to "Dividir PDF", "Kompres PDF" to "Comprimir PDF", "PDF ke Word" to "PDF a Word", "Word ke PDF" to "Word a PDF", "Gambar ke PDF" to "Imagen a PDF", "OCR offline" to "OCR sin conexión", "Edit & anotasi" to "Editar y anotar", "Tanda tangan" to "Firmar PDF", "Proteksi PDF" to "Proteger PDF", "Bahasa antarmuka" to "Idioma de la interfaz", "Teks anotasi" to "Texto de anotación")
+        return (if (language == "en") en[value] else es[value]) ?: value
+    }
 
     private fun getDisplayName(uri: Uri): String {
         var name: String? = null
