@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -334,14 +335,18 @@ class MainActivity : ComponentActivity() {
         val cacheFile = File(cacheDir, "pdf-text-cache/" + cacheKey(uri) + ".txt")
         if (cacheFile.isFile && cacheFile.length() > 0L) {
             val cached = cacheFile.readText(Charsets.UTF_8)
-            val marker = metadata.first + "\n"
+            val marker = metadata.first + "\\n"
             if (cached.startsWith(marker)) {
-                return@withContext ExtractionResult(cached.substring(marker.length), metadata.second, 0, true)
+                val pageCountLineEnd = cached.indexOf('\\n', marker.length)
+                if (pageCountLineEnd > marker.length) {
+                    val cachedPageCount = cached.substring(marker.length, pageCountLineEnd).toIntOrNull() ?: -1
+                    return@withContext ExtractionResult(cached.substring(pageCountLineEnd + 1), cachedPageCount, 0, true)
+                }
             }
         }
 
         val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka")
-        val document = PDDocument.load(input)
+        val document = PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly())
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         var renderer: PdfRenderer? = null
         var descriptor: ParcelFileDescriptor? = null
@@ -390,7 +395,7 @@ class MainActivity : ComponentActivity() {
             val text = output.toString().trim()
             cacheFile.parentFile?.mkdirs()
             prunePdfTextCache(cacheFile.parentFile!!)
-            cacheFile.writeText(metadata.first + "\n" + text, Charsets.UTF_8)
+            cacheFile.writeText(metadata.first + "\\n" + pageCount + "\\n" + text, Charsets.UTF_8)
             ExtractionResult(text, pageCount, scannedPages, false)
         } finally {
             renderer?.close()
@@ -427,7 +432,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val signature = size.toString() + ":" + modified.toString()
-        return signature to -1
+        return signature to 0
     }
 
     private fun cacheKey(uri: Uri): String {
@@ -448,7 +453,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun readInfo(uri: Uri): String = withContext(Dispatchers.IO) {
         val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka")
-        val doc = PDDocument.load(input)
+        val doc = PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly())
         try { "Jumlah halaman: " + doc.numberOfPages + "\nJudul: " + (doc.documentInformation.title ?: "-") } finally { doc.close() }
     }
 
