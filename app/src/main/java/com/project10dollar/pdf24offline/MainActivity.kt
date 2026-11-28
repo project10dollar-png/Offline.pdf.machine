@@ -257,6 +257,7 @@ class MainActivity : ComponentActivity() {
                         "protect" -> "Proteksi PDF"
                         else -> "Tanda tangan"
                     }
+                    if (operation == "protect") protectPassword = ""
                     recordAction(label)
                     status = "$label selesai. File hasil disimpan di lokasi pilihanmu."
                 } catch (e: Exception) {
@@ -723,8 +724,6 @@ class MainActivity : ComponentActivity() {
     private fun escapeXml(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
 
     private suspend fun convertPdfToDocx(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
-        val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
-        input.close()
         val extracted = extractTextOptimized(uri) { _, _, _ -> }.text
         require(extracted.isNotBlank()) { "Tidak ditemukan teks yang dapat dikonversi pada PDF ini." }
         val paragraphs = extracted.replace("\r", "").split("\n").joinToString("") { line -> "<w:p><w:r><w:t xml:space=\"preserve\">${escapeXml(line)}</w:t></w:r></w:p>" }
