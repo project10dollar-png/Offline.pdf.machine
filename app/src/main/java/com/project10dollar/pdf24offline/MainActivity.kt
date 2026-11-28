@@ -494,11 +494,10 @@ class MainActivity : ComponentActivity() {
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = !readingPdf && (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
-                                        (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6) &&
-                                        (activeTool!!.title != "Gabungkan PDF" || pendingMergeUris.size < 2)
+                                        (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6)
                                 ) {
                                     Text(when (activeTool!!.title) {
-                                        "Gabungkan PDF" -> "Pilih beberapa PDF"
+                                        "Gabungkan PDF" -> if (pendingMergeUris.size >= 2) "Pilih ulang file PDF" else "Pilih beberapa PDF"
                                         "PDF ke Word" -> "Konversi ke Word dan simpan"
                                         "Proteksi PDF" -> "Lindungi PDF dengan kata sandi"
                                         "Pisahkan PDF" -> "Pisahkan dan simpan PDF"
@@ -641,7 +640,7 @@ class MainActivity : ComponentActivity() {
                                             val empty = withContext(Dispatchers.IO) {
                                                 val dir = cacheDir.resolve("pdf-text-cache")
                                                 dir.deleteRecursively()
-                                                dir.listFiles().isNullOrEmpty()
+                                                !dir.exists() || dir.listFiles()?.isEmpty() == true
                                             }
                                             status = if (empty) "Cache ekstraksi berhasil dibersihkan dan diverifikasi kosong." else "Masih ada item cache yang belum terhapus."
                                         } catch (e: Exception) { status = "Gagal membersihkan cache: ${e.message ?: "kesalahan tidak diketahui"}" }
@@ -725,7 +724,9 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun convertPdfToDocx(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
         val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
-        val extracted = PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { PDFTextStripper().getText(it) }
+        input.close()
+        val extracted = extractTextOptimized(uri) { _, _, _ -> }.text
+        require(extracted.isNotBlank()) { "Tidak ditemukan teks yang dapat dikonversi pada PDF ini." }
         val paragraphs = extracted.replace("\r", "").split("\n").joinToString("") { line -> "<w:p><w:r><w:t xml:space=\"preserve\">${escapeXml(line)}</w:t></w:r></w:p>" }
         val output = contentResolver.openOutputStream(destination, "w") ?: error("Lokasi DOCX tidak dapat dibuka.")
         ZipOutputStream(output).use { zip ->
