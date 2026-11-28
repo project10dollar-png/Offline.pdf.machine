@@ -65,6 +65,19 @@ import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import android.util.Xml
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.AlignmentSpan
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import org.apache.poi.hwpf.HWPFDocument
+import org.apache.poi.hwpf.extractor.WordExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -834,27 +847,121 @@ class MainActivity : ComponentActivity() {
 
 
 
+    private data class WordRun(val text: String, val bold: Boolean, val italic: Boolean, val underline: Boolean, val sizePt: Float, val color: Int)
+    private data class WordParagraph(val runs: List<WordRun>, val alignment: Layout.Alignment, val beforePt: Float, val afterPt: Float, val lineSpacing: Float, val leftIndentPt: Float, val firstIndentPt: Float)
+
     private suspend fun convertDocxToPdf(uri: Uri, destination: Uri) = withContext(Dispatchers.IO) {
-        val zip = ZipInputStream(contentResolver.openInputStream(uri) ?: error("Dokumen Word tidak dapat dibuka."))
-        var xml: String? = null
-        zip.use { archive -> while (true) { val entry = archive.nextEntry ?: break; if (entry.name == "word/document.xml") { xml = archive.readBytes().toString(Charsets.UTF_8); break } } }
-        val raw = xml ?: error("File DOCX tidak valid.")
-        val paragraphs = raw.replace(Regex("<w:tab[^>]*/>"), "    ").replace(Regex("</w:p>"), "\n").replace(Regex("<w:br[^>]*/>"), "\n").replace(Regex("<[^>]+>"), "")
-            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").split("\n").filter { it.isNotBlank() }
-        require(paragraphs.isNotEmpty()) { "Dokumen Word tidak berisi teks." }
+        val fileName = getDisplayName(uri).lowercase()
+        val isLegacyDoc = fileName.endsWith(".doc") && !fileName.endsWith(".docx")
+        val paragraphs: List<WordParagraph>
+        var pageWidth = 612f
+        var pageHeight = 792f
+        var marginLeft = 72f
+        var marginRight = 72f
+        var marginTop = 72f
+        var marginBottom = 72f
+        if (isLegacyDoc) {
+            val stream = contentResolver.openInputStream(uri) ?: error("Dokumen Word tidak dapat dibuka.")
+            val text = stream.use { input -> HWPFDocument(input).use { doc -> WordExtractor(doc).use { it.text } } }
+            paragraphs = text.replace("\r", "").split("\n").filter { it.isNotBlank() }.map {
+                WordParagraph(listOf(WordRun(it, false, false, false, 11f, android.graphics.Color.BLACK)),
+                    Layout.Alignment.ALIGN_NORMAL, 0f, 6f, 1.0f, 0f, 0f)
+            }
+        } else {
+            val entries = HashMap<String, ByteArray>()
+            ZipInputStream(contentResolver.openInputStream(uri) ?: error("Dokumen Word tidak dapat dibuka.")).use { zip ->
+                while (true) { val entry = zip.nextEntry ?: break; if (!entry.isDirectory) entries[entry.name] = zip.readBytes() }
+            }
+            val rawBytes = entries["word/document.xml"] ?: error("File DOCX tidak valid atau tidak memiliki document.xml.")
+            val raw = rawBytes.toString(Charsets.UTF_8)
+            val section = Regex("<w:sectPr\\b[^>]*>(.*?)</w:sectPr>", RegexOption.DOT_MATCHES_ALL).find(raw)?.value.orEmpty()
+            Regex("<w:pgSz\\b[^>]*/>").find(section)?.value?.let { tag ->
+                Regex("w:w=\"(\\d+)\"").find(tag)?.groupValues?.get(1)?.toFloatOrNull()?.let { pageWidth = it / 20f }
+                Regex("w:h=\"(\\d+)\"").find(tag)?.groupValues?.get(1)?.toFloatOrNull()?.let { pageHeight = it / 20f }
+                if (Regex("w:orient=\"landscape\"").containsMatchIn(tag) && pageWidth < pageHeight) { val t = pageWidth; pageWidth = pageHeight; pageHeight = t }
+            }
+            Regex("<w:pgMar\\b[^>]*/>").find(section)?.value?.let { tag ->
+                fun margin(name: String, fallback: Float) = Regex("w:$name=\"(\\d+)\"").find(tag)?.groupValues?.get(1)?.toFloatOrNull()?.div(20f) ?: fallback
+                marginLeft = margin("left", marginLeft); marginRight = margin("right", marginRight)
+                marginTop = margin("top", marginTop); marginBottom = margin("bottom", marginBottom)
+            }
+            val pTags = Regex("<w:p\\b[^>]*>.*?</w:p>", RegexOption.DOT_MATCHES_ALL).findAll(raw).map { it.value }.toList()
+            paragraphs = pTags.mapNotNull { p ->
+                val pPr = Regex("<w:pPr\\b[^>]*>(.*?)</w:pPr>", RegexOption.DOT_MATCHES_ALL).find(p)?.groupValues?.get(1).orEmpty()
+                val alignment = when (Regex("<w:jc\\b[^>]*w:val=\"([^\"]+)\"").find(pPr)?.groupValues?.get(1)) {
+                    "center" -> Layout.Alignment.ALIGN_CENTER
+                    "right" -> Layout.Alignment.ALIGN_OPPOSITE
+                    "both", "distribute" -> Layout.Alignment.ALIGN_NORMAL
+                    else -> Layout.Alignment.ALIGN_NORMAL
+                }
+                fun pTwips(tag: String, attr: String): Float = Regex("<w:$tag\\b[^>]*w:$attr=\"(-?\\d+)\"").find(pPr)?.groupValues?.get(1)?.toFloatOrNull()?.div(20f) ?: 0f
+                val spacingTag = Regex("<w:spacing\\b[^>]*/>").find(pPr)?.value.orEmpty()
+                val before = Regex("w:before=\"(\\d+)\"").find(spacingTag)?.groupValues?.get(1)?.toFloatOrNull()?.div(20f) ?: 0f
+                val after = Regex("w:after=\"(\\d+)\"").find(spacingTag)?.groupValues?.get(1)?.toFloatOrNull()?.div(20f) ?: 6f
+                val line = Regex("w:line=\"(\\d+)\"").find(spacingTag)?.groupValues?.get(1)?.toFloatOrNull()?.let { if (it > 100f) it / 240f else 1f } ?: 1f
+                val indent = Regex("<w:ind\\b[^>]*/>").find(pPr)?.value.orEmpty()
+                val left = Regex("w:left=\"(\\d+)\"").find(indent)?.groupValues?.get(1)?.toFloatOrNull()?.div(20f) ?: 0f
+                val first = Regex("w:firstLine=\"(\\d+)\"").find(indent)?.groupValues?.get(1)?.toFloatOrNull()?.div(20f) ?: 0f
+                val runs = mutableListOf<WordRun>()
+                Regex("<w:r\\b[^>]*>.*?</w:r>", RegexOption.DOT_MATCHES_ALL).findAll(p).forEach { match ->
+                    val run = match.value
+                    val text = Regex("<w:t\\b[^>]*>(.*?)</w:t>|<w:delText\\b[^>]*>(.*?)</w:delText>", RegexOption.DOT_MATCHES_ALL).findAll(run)
+                        .joinToString("") { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+                    if (text.isNotEmpty()) {
+                        val rPr = Regex("<w:rPr\\b[^>]*>(.*?)</w:rPr>", RegexOption.DOT_MATCHES_ALL).find(run)?.groupValues?.get(1).orEmpty()
+                        val bold = Regex("<w:b(?:\\s|/|>)").containsMatchIn(rPr) && !Regex("<w:b\\b[^>]*w:val=\"0\"").containsMatchIn(rPr)
+                        val italic = Regex("<w:i(?:\\s|/|>)").containsMatchIn(rPr) && !Regex("<w:i\\b[^>]*w:val=\"0\"").containsMatchIn(rPr)
+                        val underline = Regex("<w:u\\b[^>]*w:val=\"(?!none)[^\"]+\"").containsMatchIn(rPr) || Regex("<w:u\\s*/>").containsMatchIn(rPr)
+                        val size = Regex("<w:sz\\b[^>]*w:val=\"(\\d+)\"").find(rPr)?.groupValues?.get(1)?.toFloatOrNull()?.div(2f) ?: 11f
+                        val hex = Regex("<w:color\\b[^>]*w:val=\"([0-9A-Fa-f]{6})\"").find(rPr)?.groupValues?.get(1)
+                        val color = hex?.toLongOrNull(16)?.toInt()?.let { android.graphics.Color.rgb((it shr 16) and 255, (it shr 8) and 255, it and 255) } ?: android.graphics.Color.BLACK
+                        runs.add(WordRun(text, bold, italic, underline, size, color))
+                    }
+                }
+                if (runs.isEmpty()) null else WordParagraph(runs, alignment, before, after, line, left, first)
+            }
+            require(entries.containsKey("word/document.xml")) { "DOCX tidak valid." }
+        }
+        require(paragraphs.isNotEmpty()) { "Dokumen Word tidak berisi teks yang dapat dikonversi." }
         val pdf = PdfDocument()
         try {
-            val pw = 595; val ph = 842; val margin = 48f
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
-            var number = 1; var page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, number).create()); var canvas = page.canvas; var y = margin + 12f
-            fun nextPage() { pdf.finishPage(page); number++; page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, number).create()); canvas = page.canvas; y = margin + 12f }
+            val width = pageWidth.toInt().coerceIn(200, 2000)
+            val height = pageHeight.toInt().coerceIn(200, 3000)
+            val contentWidth = (width - marginLeft - marginRight).toInt().coerceAtLeast(80)
+            var pageNumber = 1
+            var page = pdf.startPage(PdfDocument.PageInfo.Builder(width, height, pageNumber).create())
+            var canvas = page.canvas
+            var y = marginTop
+            fun newPage() {
+                pdf.finishPage(page); pageNumber++
+                page = pdf.startPage(PdfDocument.PageInfo.Builder(width, height, pageNumber).create())
+                canvas = page.canvas; y = marginTop
+            }
             paragraphs.forEach { paragraph ->
-                var line = ""
-                paragraph.split(Regex("\\s+")).forEach { word ->
-                    val candidate = if (line.isEmpty()) word else "$line $word"
-                    if (paint.measureText(candidate) > pw - margin * 2 && line.isNotEmpty()) { if (y > ph - margin) nextPage(); canvas.drawText(line, margin, y, paint); y += 16f; line = word } else line = candidate
+                y += paragraph.beforePt
+                val builder = SpannableStringBuilder()
+                paragraph.runs.forEach { run ->
+                    val start = builder.length
+                    builder.append(run.text)
+                    val end = builder.length
+                    if (run.bold || run.italic) builder.setSpan(StyleSpan((if (run.bold) Typeface.BOLD else 0) or (if (run.italic) Typeface.ITALIC else 0)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (run.underline) builder.setSpan(UnderlineSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    builder.setSpan(AbsoluteSizeSpan(run.sizePt.toInt().coerceAtLeast(5), true), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    builder.setSpan(ForegroundColorSpan(run.color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                if (line.isNotEmpty()) { if (y > ph - margin) nextPage(); canvas.drawText(line, margin, y, paint); y += 22f }
+                val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+                val indent = (paragraph.leftIndentPt + paragraph.firstIndentPt).toInt().coerceAtLeast(0)
+                val layoutWidth = (contentWidth - indent).coerceAtLeast(40)
+                val layout = StaticLayout.Builder.obtain(builder, 0, builder.length, paint, layoutWidth)
+                    .setAlignment(paragraph.alignment).setIncludePad(false)
+                    .setLineSpacing(0f, paragraph.lineSpacing.coerceIn(0.7f, 3f)).build()
+                if (y + layout.height > height - marginBottom && y > marginTop) newPage()
+                canvas.save()
+                canvas.translate(marginLeft + paragraph.leftIndentPt, y)
+                layout.draw(canvas)
+                canvas.restore()
+                y += layout.height + paragraph.afterPt
             }
             pdf.finishPage(page)
             contentResolver.openOutputStream(destination, "w")?.use { pdf.writeTo(it) } ?: error("Lokasi PDF tidak dapat dibuka.")
