@@ -698,40 +698,50 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun compressPdf(uri: Uri, destination: Uri, quality: Int) = withContext(Dispatchers.IO) {
         require(quality in 25..100) { "Kualitas harus antara 25% dan 100%." }
-        val descriptor = contentResolver.openFileDescriptor(uri, "r") ?: error("PDF tidak dapat dirender.")
-        descriptor.use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-                PdfDocument().use { pdf ->
-                    for (index in 0 until renderer.pageCount) {
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        val sourcePage = renderer.openPage(index)
+        val descriptor: ParcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
+            ?: error("PDF tidak dapat dirender.")
+        val renderer: PdfRenderer = PdfRenderer(descriptor)
+        val pdf = PdfDocument()
+        try {
+            for (index in 0 until renderer.pageCount) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val sourcePage = renderer.openPage(index)
+                try {
+                    val maxDimension = (650 + quality * 15).coerceIn(1000, 2150)
+                    val scale = maxDimension.toFloat() / maxOf(sourcePage.width, sourcePage.height).toFloat()
+                    val bitmap = Bitmap.createBitmap(
+                        (sourcePage.width * scale).toInt().coerceAtLeast(1),
+                        (sourcePage.height * scale).toInt().coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888
+                    )
+                    try {
+                        sourcePage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val jpeg = java.io.ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpeg)
+                        val compressed = android.graphics.BitmapFactory.decodeByteArray(jpeg.toByteArray(), 0, jpeg.size())
+                            ?: error("Gagal mengompres halaman ${index + 1}.")
                         try {
-                            val maxDimension = (650 + quality * 15).coerceIn(1000, 2150)
-                            val scale = maxDimension.toFloat() / maxOf(sourcePage.width, sourcePage.height).toFloat()
-                            val bitmap = Bitmap.createBitmap(
-                                (sourcePage.width * scale).toInt().coerceAtLeast(1),
-                                (sourcePage.height * scale).toInt().coerceAtLeast(1),
-                                Bitmap.Config.ARGB_8888
-                            )
-                            try {
-                                sourcePage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                val jpeg = java.io.ByteArrayOutputStream()
-                                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpeg)
-                                val compressed = android.graphics.BitmapFactory.decodeByteArray(jpeg.toByteArray(), 0, jpeg.size())
-                                    ?: error("Gagal mengompres halaman ${index + 1}.")
-                                try {
-                                    val info = PdfDocument.PageInfo.Builder(compressed.width, compressed.height, index + 1).create()
-                                    val page = pdf.startPage(info)
-                                    page.canvas.drawBitmap(compressed, 0f, 0f, null)
-                                    pdf.finishPage(page)
-                                } finally { compressed.recycle() }
-                            } finally { bitmap.recycle() }
-                        } finally { sourcePage.close() }
+                            val info = PdfDocument.PageInfo.Builder(compressed.width, compressed.height, index + 1).create()
+                            val page = pdf.startPage(info)
+                            page.canvas.drawBitmap(compressed, 0f, 0f, null)
+                            pdf.finishPage(page)
+                        } finally {
+                            compressed.recycle()
+                        }
+                    } finally {
+                        bitmap.recycle()
                     }
-                    val output = contentResolver.openOutputStream(destination, "w") ?: error("Tujuan penyimpanan tidak dapat dibuka.")
-                    output.use { pdf.writeTo(it) }
+                } finally {
+                    sourcePage.close()
                 }
             }
+            val output = contentResolver.openOutputStream(destination, "w")
+                ?: error("Tujuan penyimpanan tidak dapat dibuka.")
+            output.use { pdf.writeTo(it) }
+        } finally {
+            pdf.close()
+            renderer.close()
+            descriptor.close()
         }
     }
 
