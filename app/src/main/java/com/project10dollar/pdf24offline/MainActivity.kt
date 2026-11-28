@@ -391,7 +391,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 output.append("\n\n")
-                onProgress(pageNumber, pageCount, scannedPages)
+                withContext(Dispatchers.Main) { onProgress(pageNumber, pageCount, scannedPages) }
             }
             val text = output.toString().trim()
             cacheFile.parentFile?.mkdirs()
