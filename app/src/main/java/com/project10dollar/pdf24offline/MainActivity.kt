@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -15,6 +16,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.drawscope.drawCircle
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
@@ -29,6 +35,98 @@ import java.io.File
 import java.io.FileOutputStream
 
 private data class PdfTool(val title: String, val subtitle: String)
+
+@Composable
+private fun ExplodingToolCard(
+    tool: PdfTool,
+    tileColor: Color,
+    available: Boolean,
+    onAction: () -> Unit
+) {
+    var exploding by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    val view = LocalView.current
+
+    LaunchedEffect(exploding) {
+        if (exploding) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, animationSpec = tween(durationMillis = 500))
+            onAction()
+            kotlinx.coroutines.delay(120)
+            exploding = false
+        } else {
+            progress.snapTo(0f)
+        }
+    }
+
+    ElevatedCard(
+        onClick = {
+            if (!exploding) {
+                view.playSoundEffect(android.view.SoundEffectConstants.CLICK)
+                exploding = true
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(containerColor = tileColor)
+    ) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 112.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp).graphicsLayer {
+                    alpha = 1f - progress.value
+                    val scale = 1f - (progress.value * 0.22f)
+                    scaleX = scale
+                    scaleY = scale
+                },
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = when (tool.title) {
+                        "Gambar ke PDF" -> Icons.Default.Image
+                        "PDF ke Word", "Word ke PDF" -> Icons.Default.Description
+                        "OCR offline" -> Icons.Default.TextSnippet
+                        "Edit & anotasi" -> Icons.Default.Edit
+                        "Tanda tangan" -> Icons.Default.Draw
+                        "Proteksi PDF" -> Icons.Default.Lock
+                        "Pisahkan PDF" -> Icons.Default.ContentCut
+                        "Kompres PDF" -> Icons.Default.Compress
+                        else -> Icons.Default.PictureAsPdf
+                    },
+                    contentDescription = null,
+                    tint = Color.White
+                )
+                Text(tool.title, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                Text(
+                    if (available) "Tersedia sekarang" else "Segera hadir",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.88f)
+                )
+            }
+
+            if (exploding) {
+                Canvas(Modifier.matchParentSize()) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val distance = size.minDimension * 0.72f * progress.value
+                    val particleAlpha = 1f - progress.value
+                    val particleRadius = 2.2.dp.toPx() * (1f - progress.value * 0.35f)
+                    for (i in 0 until 28) {
+                        val angle = (i * 2.3999632f)
+                        val spread = 0.35f + ((i * 37 % 100) / 100f)
+                        val x = cx + kotlin.math.cos(angle) * distance * spread
+                        val y = cy + kotlin.math.sin(angle) * distance * spread
+                        drawCircle(
+                            color = Color.White.copy(alpha = particleAlpha),
+                            radius = particleRadius,
+                            center = androidx.compose.ui.geometry.Offset(x, y)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,45 +235,18 @@ class MainActivity : ComponentActivity() {
                         "Tanda tangan" -> Color(0xFFDB2777)
                         else -> Color(0xFF475569)
                     }
-                    ElevatedCard(
-                        onClick = {
+                    ExplodingToolCard(
+                        tool = tool,
+                        tileColor = tileColor,
+                        available = available,
+                        onAction = {
                             if (available) {
                                 images.launch(arrayOf("image/*"))
                             } else {
                                 status = "${tool.title}: fitur ini ditampilkan di dashboard dan sedang dalam pengembangan."
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.elevatedCardColors(containerColor = tileColor)
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(14.dp),
-                            horizontalAlignment = Alignment.Start,
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Icon(
-                                imageVector = when (tool.title) {
-                                    "Gambar ke PDF" -> Icons.Default.Image
-                                    "PDF ke Word", "Word ke PDF" -> Icons.Default.Description
-                                    "OCR offline" -> Icons.Default.TextSnippet
-                                    "Edit & anotasi" -> Icons.Default.Edit
-                                    "Tanda tangan" -> Icons.Default.Draw
-                                    "Proteksi PDF" -> Icons.Default.Lock
-                                    "Pisahkan PDF" -> Icons.Default.ContentCut
-                                    "Kompres PDF" -> Icons.Default.Compress
-                                    else -> Icons.Default.PictureAsPdf
-                                },
-                                contentDescription = null,
-                                tint = Color.White
-                            )
-                            Text(tool.title, style = MaterialTheme.typography.titleSmall, color = Color.White)
-                            Text(
-                                if (available) "Tersedia sekarang" else "Segera hadir",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
                         }
-                    }
+                    )
                 }
             }
 
