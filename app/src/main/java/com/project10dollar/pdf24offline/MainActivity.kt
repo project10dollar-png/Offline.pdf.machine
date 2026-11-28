@@ -176,7 +176,6 @@ class MainActivity : ComponentActivity() {
         var pendingExtractedText by remember { mutableStateOf("") }
         var readingPdf by remember { mutableStateOf(false) }
         var currentTab by remember { mutableStateOf("Beranda") }
-        var searchQuery by remember { mutableStateOf("") }
         var activeTool by remember { mutableStateOf<PdfTool?>(null) }
         var showViewer by remember { mutableStateOf(false) }
         var viewerPage by remember { mutableIntStateOf(0) }
@@ -230,7 +229,7 @@ class MainActivity : ComponentActivity() {
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             selected = it
-            if (it != null) { status = "Dokumen PDF berhasil dipilih."; currentTab = "Dokumen" }
+            if (it != null) { currentTab = "Dokumen" }
         }
         val images = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
             if (list.isNotEmpty()) { pendingImages = list; pdfSavePicker.launch("gambar-menjadi-pdf.pdf") }
@@ -297,10 +296,7 @@ class MainActivity : ComponentActivity() {
                 PdfTool("Proteksi PDF", "Atur kata sandi dokumen")
             )
         }
-        val filteredTools = tools.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-                it.subtitle.contains(searchQuery, ignoreCase = true)
-        }
+        val filteredTools = tools
 
         fun beginExtraction() {
             val uri = selected ?: return
@@ -521,25 +517,6 @@ class MainActivity : ComponentActivity() {
                     }
 
                     currentTab == "Beranda" -> {
-                        OutlinedTextField(
-                            value = searchQuery, onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            placeholder = { Text("Cari alat PDF…") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Hapus pencarian") } }
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Dokumen aktif", style = MaterialTheme.typography.titleMedium)
-                                    Text(if (selected == null) "Belum ada dokumen dipilih" else "1 PDF siap dibuka",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                FilledTonalButton(onClick = { picker.launch(arrayOf("application/pdf")) }) { Text("Pilih PDF") }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
                         Text("Semua alat", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(8.dp))
                         LazyVerticalGrid(
@@ -658,9 +635,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                if (currentTab != "Beranda" && status.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
