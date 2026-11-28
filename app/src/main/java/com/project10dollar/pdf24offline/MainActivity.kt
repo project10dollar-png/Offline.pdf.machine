@@ -31,8 +31,6 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 
 private data class PdfTool(val title: String, val subtitle: String)
 
@@ -139,17 +137,41 @@ class MainActivity : ComponentActivity() {
     private fun PdfHome() {
         var status by remember { mutableStateOf("Semua pemrosesan dilakukan di perangkat ini.") }
         var selected by remember { mutableStateOf<Uri?>(null) }
+        var pendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var pendingExtractedText by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
+        val pdfSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
+            val sources = pendingImages
+            pendingImages = emptyList()
+            if (destination != null && sources.isNotEmpty()) scope.launch {
+                status = try {
+                    createPdfFromImages(sources, destination)
+                    "PDF berhasil dibuat dan disimpan di lokasi yang kamu pilih."
+                } catch (e: Exception) { "Gagal membuat PDF: " + (e.message ?: "kesalahan tidak diketahui") }
+            } else if (destination == null) {
+                status = "Penyimpanan dibatalkan. Dokumen sumber tidak diubah."
+            }
+        }
+        val textSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { destination ->
+            if (destination != null) scope.launch {
+                status = try {
+                    val text = pendingExtractedText
+                    contentResolver.openOutputStream(destination, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(text) }
+                        ?: error("Lokasi penyimpanan tidak dapat dibuka")
+                    "Hasil ekstraksi teks berhasil disimpan di lokasi pilihanmu."
+                } catch (e: Exception) { "Gagal menyimpan teks: " + (e.message ?: "kesalahan tidak diketahui") }
+            } else {
+                status = "Penyimpanan dibatalkan."
+            }
+        }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             selected = it
             if (it != null) status = "Dokumen PDF berhasil dipilih."
         }
         val images = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
-            if (list.isNotEmpty()) scope.launch {
-                status = try {
-                    createPdfFromImages(list)
-                    "PDF berhasil dibuat dari " + list.size + " gambar. File tersimpan di folder aplikasi."
-                } catch (e: Exception) { "Gagal membuat PDF: " + (e.message ?: "kesalahan tidak diketahui") }
+            if (list.isNotEmpty()) {
+                pendingImages = list
+                pdfSavePicker.launch("gambar-menjadi-pdf.pdf")
             }
         }
 
@@ -171,7 +193,7 @@ class MainActivity : ComponentActivity() {
         ) {
             Text("Offline PDF Machine", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
-            Text("10 alat PDF • bekerja tanpa internet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Pemrosesan lokal • kamu menentukan lokasi hasil akhir", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(14.dp))
 
             Card(Modifier.fillMaxWidth()) {
@@ -196,7 +218,12 @@ class MainActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(
                                 onClick = { scope.launch {
-                                    status = try { extractText(selected!!) } catch (e: Exception) { "Gagal: " + (e.message ?: "kesalahan") }
+                                    try {
+                                        pendingExtractedText = extractText(selected!!)
+                                        textSavePicker.launch("hasil-ekstraksi.txt")
+                                    } catch (e: Exception) {
+                                        status = "Gagal mengekstrak teks: " + (e.message ?: "kesalahan")
+                                    }
                                 } },
                                 modifier = Modifier.weight(1f)
                             ) { Text("Ekstrak teks") }
@@ -262,12 +289,7 @@ class MainActivity : ComponentActivity() {
     private suspend fun extractText(uri: Uri): String = withContext(Dispatchers.IO) {
         val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka")
         val doc = PDDocument.load(input)
-        try {
-            val text = PDFTextStripper().getText(doc)
-            val output = File(getExternalFilesDir(null), "hasil-ekstraksi.txt")
-            output.writeText(text)
-            "Teks diekstrak: " + text.length + " karakter. Lokasi: " + output.absolutePath
-        } finally { doc.close() }
+        try { PDFTextStripper().getText(doc) } finally { doc.close() }
     }
 
     private suspend fun readInfo(uri: Uri): String = withContext(Dispatchers.IO) {
@@ -276,7 +298,7 @@ class MainActivity : ComponentActivity() {
         try { "Jumlah halaman: " + doc.numberOfPages + "\nJudul: " + (doc.documentInformation.title ?: "-") } finally { doc.close() }
     }
 
-    private suspend fun createPdfFromImages(uris: List<Uri>) = withContext(Dispatchers.IO) {
+    private suspend fun createPdfFromImages(uris: List<Uri>, destination: Uri) = withContext(Dispatchers.IO) {
         val pdf = PdfDocument()
         try {
             uris.forEachIndexed { index, uri ->
@@ -288,8 +310,8 @@ class MainActivity : ComponentActivity() {
                 pdf.finishPage(page)
                 bitmap.recycle()
             }
-            val out = File(getExternalFilesDir(null), "gambar-menjadi-pdf.pdf")
-            FileOutputStream(out).use { pdf.writeTo(it) }
+            val out = contentResolver.openOutputStream(destination, "w") ?: error("Lokasi penyimpanan tidak dapat dibuka")
+            out.use { pdf.writeTo(it) }
         } finally { pdf.close() }
     }
 }
