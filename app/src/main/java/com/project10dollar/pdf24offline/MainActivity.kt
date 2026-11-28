@@ -218,6 +218,8 @@ class MainActivity : ComponentActivity() {
         var pendingMergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var stagedFiles by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var outputDestination by remember { mutableStateOf<Uri?>(null) }
+        var outputFolderUri by remember { mutableStateOf<Uri?>(null) }
+        var outputFolderLabel by remember { mutableStateOf("Belum ada folder output") }
         var protectPassword by remember { mutableStateOf("") }
         var clearingCache by remember { mutableStateOf(false) }
         var signatureStrokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
@@ -236,6 +238,20 @@ class MainActivity : ComponentActivity() {
                 .getString("items", "")?.lines()?.filter { it.isNotBlank() } ?: emptyList()
         }
 
+        LaunchedEffect(Unit) {
+            val prefs = context.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE)
+            outputFolderUri = prefs.getString("output_folder_uri", null)?.let(Uri::parse)
+            outputFolderLabel = prefs.getString("output_folder_label", null) ?: "Belum ada folder output"
+        }
+        val outputFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                try { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
+                outputFolderUri = uri
+                outputFolderLabel = DocumentsContract.getTreeDocumentId(uri).substringAfterLast(":").ifBlank { "Folder output dipilih" }
+                context.getSharedPreferences("pdf_machine_settings", MODE_PRIVATE).edit().putString("output_folder_uri", uri.toString()).putString("output_folder_label", outputFolderLabel).apply()
+                status = "Folder output default berhasil dipilih."
+            }
+        }
         val pdfSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
             val sources = pendingImages
             pendingImages = emptyList()
@@ -334,9 +350,19 @@ class MainActivity : ComponentActivity() {
         suspend fun executeStagedProcess() {
             val tool = activeTool?.title ?: return
             val files = stagedFiles
-            val destination = outputDestination
+            var destination = outputDestination
             if (files.isEmpty()) { status = "Pilih file terlebih dahulu."; return }
-            if (destination == null) { status = "Pilih lokasi penyimpanan hasil terlebih dahulu."; return }
+            if (destination == null && outputFolderUri != null) {
+                val fileName = when (tool) {
+                    "PDF ke Word" -> "hasil-konversi.docx"; "OCR offline" -> "hasil-ocr.txt"; "Word ke PDF" -> "word-ke-pdf.pdf"
+                    "Edit & anotasi" -> "pdf-dengan-anotasi.pdf"; "Gabungkan PDF" -> "dokumen-gabungan.pdf"; "Pisahkan PDF" -> "halaman-terpisah.pdf"
+                    "Kompres PDF" -> "pdf-terkompresi.pdf"; "Gambar ke PDF" -> "gambar-menjadi-pdf.pdf"; "Tanda tangan" -> "pdf-bertanda-tangan.pdf"
+                    "Proteksi PDF" -> "pdf-terproteksi.pdf"; else -> "hasil.pdf"
+                }
+                val mime = if (tool == "PDF ke Word") "application/vnd.openxmlformats-officedocument.wordprocessingml.document" else if (tool == "OCR offline") "text/plain" else "application/pdf"
+                destination = DocumentsContract.createDocument(contentResolver, outputFolderUri!!, mime, fileName)
+            }
+            if (destination == null) { status = "Pilih folder output atau lokasi penyimpanan hasil terlebih dahulu."; return }
             readingPdf = true
             status = "Memproses $tool secara lokal…"
             try {
@@ -645,7 +671,7 @@ class MainActivity : ComponentActivity() {
                                         Icon(Icons.Default.SaveAs, contentDescription = "Pilih lokasi penyimpanan")
                                     }
                                     FilledIconButton(onClick = { scope.launch { executeStagedProcess() } },
-                                        enabled = !readingPdf && stagedFiles.isNotEmpty() && outputDestination != null &&
+                                        enabled = !readingPdf && stagedFiles.isNotEmpty() && (outputDestination != null || outputFolderUri != null) &&
                                             (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty()) &&
                                             (activeTool!!.title != "Proteksi PDF" || protectPassword.length >= 6) &&
                                             (activeTool!!.title != "Edit & anotasi" || annotationText.isNotBlank() || signatureStrokes.isNotEmpty())) {
@@ -661,7 +687,17 @@ class MainActivity : ComponentActivity() {
                     }
 
                     currentTab == "Beranda" -> {
-                        Text(tr("Semua alat", language), style = MaterialTheme.typography.titleLarge)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(tr("Semua alat", language), style = MaterialTheme.typography.titleLarge)
+                            FilledTonalButton(onClick = { outputFolderPicker.launch(outputFolderUri) }) {
+                                Icon(Icons.Default.Folder, contentDescription = "Pilih folder output")
+                                Spacer(Modifier.width(6.dp)); Text(tr("Folder output", language))
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.FolderOpen, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp), contentDescription = null)
+                            Spacer(Modifier.width(6.dp)); Text(outputFolderLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
                         Spacer(Modifier.height(8.dp))
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
