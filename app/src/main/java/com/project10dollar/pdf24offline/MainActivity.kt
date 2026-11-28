@@ -967,19 +967,34 @@ class MainActivity : ComponentActivity() {
                 val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
                 val indent = (paragraph.leftIndentPt + paragraph.firstIndentPt).toInt().coerceAtLeast(0)
                 val layoutWidth = (contentWidth - indent).coerceAtLeast(40)
-                val layout = StaticLayout.Builder.obtain(builder, 0, builder.length, paint, layoutWidth)
+                val layout = if (builder.isNotEmpty()) StaticLayout.Builder.obtain(builder, 0, builder.length, paint, layoutWidth)
                     .setAlignment(paragraph.alignment).setIncludePad(false)
-                    .setLineSpacing(0f, paragraph.lineSpacing.coerceIn(0.7f, 3f)).build()
-                if (y + layout.height > height - marginBottom && y > marginTop) newPage()
-                canvas.save()
-                canvas.translate(marginLeft + paragraph.leftIndentPt, y)
-                layout.draw(canvas)
-                canvas.restore()
-                y += layout.height + paragraph.afterPt
+                    .setLineSpacing(0f, paragraph.lineSpacing.coerceIn(0.7f, 3f)).build() else null
+                val imageHeight = paragraph.images.sumOf { (it.heightPt * (contentWidth / it.widthPt).coerceAtMost(1f)).toDouble() }.toFloat()
+                val textHeight = layout?.height?.toFloat() ?: 0f
+                if (y + textHeight + imageHeight > height - marginBottom && y > marginTop) newPage()
+                if (layout != null) {
+                    canvas.save()
+                    canvas.translate(marginLeft + paragraph.leftIndentPt, y)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    y += textHeight
+                }
+                paragraph.images.forEach { image ->
+                    val scale = (contentWidth / image.widthPt).coerceAtMost(1f)
+                    val drawWidth = image.widthPt * scale
+                    val drawHeight = image.heightPt * scale
+                    if (y + drawHeight > height - marginBottom && y > marginTop) newPage()
+                    val destinationRect = android.graphics.RectF(marginLeft, y, marginLeft + drawWidth, y + drawHeight)
+                    canvas.drawBitmap(image.bitmap, null, destinationRect, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG))
+                    y += drawHeight + 4f
+                }
+                y += paragraph.afterPt
             }
             pdf.finishPage(page)
             contentResolver.openOutputStream(destination, "w")?.use { pdf.writeTo(it) } ?: error("Lokasi PDF tidak dapat dibuka.")
         } finally { pdf.close() }
+        paragraphs.flatMap { it.images }.forEach { image -> image.bitmap.recycle() }
     }
 
     private suspend fun annotatePdf(uri: Uri, destination: Uri, note: String, strokes: List<List<Offset>>, pageSpec: String) = withContext(Dispatchers.IO) {
