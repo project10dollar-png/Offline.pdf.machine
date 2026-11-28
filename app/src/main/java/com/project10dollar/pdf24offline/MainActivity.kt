@@ -229,13 +229,6 @@ class MainActivity : ComponentActivity() {
             if (list.isNotEmpty()) { pendingImages = list; pdfSavePicker.launch("gambar-menjadi-pdf.pdf") }
         }
 
-        val mergePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
-            if (list.size >= 2) {
-                pendingMergeUris = list
-                pendingOperation = "merge"
-                operationSavePicker.launch("dokumen-gabungan.pdf")
-            } else if (list.isNotEmpty()) status = "Pilih minimal dua file PDF untuk digabungkan."
-        }
         val operationSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
             val operation = pendingOperation
             pendingOperation = ""
@@ -261,6 +254,13 @@ class MainActivity : ComponentActivity() {
                     status = "Operasi gagal: " + (e.message ?: "kesalahan tidak diketahui")
                 }
             } else status = "Penyimpanan dibatalkan. File sumber tetap utuh."
+        }
+        val mergePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
+            if (list.size >= 2) {
+                pendingMergeUris = list
+                pendingOperation = "merge"
+                operationSavePicker.launch("dokumen-gabungan.pdf")
+            } else if (list.isNotEmpty()) status = "Pilih minimal dua file PDF untuk digabungkan."
         }
 
         val tools = remember {
@@ -506,7 +506,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             items(filteredTools) { tool ->
                                 val index = tools.indexOf(tool)
-                                ExplodingToolCard(tool, tileColors[index], tool.title == "Gambar ke PDF" || tool.title == "OCR offline") {
+                                ExplodingToolCard(tool, tileColors[index], tool.title in setOf("Gabungkan PDF", "Pisahkan PDF", "Kompres PDF", "Gambar ke PDF", "OCR offline", "Tanda tangan")) {
                                     activeTool = tool
                                 }
                             }
@@ -582,7 +582,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 HorizontalDivider()
                                 Text("Kualitas kompresi default: ${compressionQuality.toInt()}%")
-                                Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 10f..100f)
+                                Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 25f..100f)
                                 Text("Kualitas gambar default: ${imageQuality.toInt()}%")
                                 Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
                                 HorizontalDivider()
