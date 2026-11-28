@@ -744,7 +744,6 @@ class MainActivity : ComponentActivity() {
                 val bitmap = Bitmap.createBitmap(1200, 360, Bitmap.Config.ARGB_8888)
                 try {
                     val canvas = android.graphics.Canvas(bitmap)
-                    canvas.drawColor(android.graphics.Color.WHITE)
                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         color = android.graphics.Color.rgb(18, 58, 114)
                         style = android.graphics.Paint.Style.STROKE
@@ -753,7 +752,9 @@ class MainActivity : ComponentActivity() {
                         strokeJoin = android.graphics.Paint.Join.ROUND
                     }
                     strokes.forEach { stroke ->
-                        if (stroke.isNotEmpty()) {
+                        if (stroke.size == 1) {
+                            canvas.drawCircle(stroke.first().x * bitmap.width, stroke.first().y * bitmap.height, 5f, paint)
+                        } else if (stroke.size > 1) {
                             val path = android.graphics.Path()
                             path.moveTo(stroke.first().x * bitmap.width, stroke.first().y * bitmap.height)
                             stroke.drop(1).forEach { path.lineTo(it.x * bitmap.width, it.y * bitmap.height) }
