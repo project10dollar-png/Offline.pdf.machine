@@ -25,6 +25,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +181,9 @@ class MainActivity : ComponentActivity() {
         var imageQuality by remember { mutableFloatStateOf(85f) }
         var selectedPages by remember { mutableStateOf("1-") }
         var recentActions by remember { mutableStateOf(listOf<String>()) }
+        var pendingOperation by remember { mutableStateOf("") }
+        var pendingMergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var signatureStrokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -216,6 +227,40 @@ class MainActivity : ComponentActivity() {
         }
         val images = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
             if (list.isNotEmpty()) { pendingImages = list; pdfSavePicker.launch("gambar-menjadi-pdf.pdf") }
+        }
+
+        val mergePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
+            if (list.size >= 2) {
+                pendingMergeUris = list
+                pendingOperation = "merge"
+                operationSavePicker.launch("dokumen-gabungan.pdf")
+            } else if (list.isNotEmpty()) status = "Pilih minimal dua file PDF untuk digabungkan."
+        }
+        val operationSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
+            val operation = pendingOperation
+            pendingOperation = ""
+            if (destination != null) scope.launch {
+                status = "Memproses PDF secara lokal…"
+                try {
+                    when (operation) {
+                        "merge" -> mergePdfs(pendingMergeUris, destination)
+                        "split" -> splitPdf(selected ?: error("Pilih PDF terlebih dahulu"), selectedPages, destination)
+                        "compress" -> compressPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, compressionQuality.toInt())
+                        "sign" -> signPdf(selected ?: error("Pilih PDF terlebih dahulu"), destination, signatureStrokes, selectedPages)
+                        else -> error("Operasi tidak dikenal")
+                    }
+                    val label = when (operation) {
+                        "merge" -> "Gabungkan PDF"
+                        "split" -> "Pisahkan PDF"
+                        "compress" -> "Kompres PDF"
+                        else -> "Tanda tangan"
+                    }
+                    recordAction(label)
+                    status = "$label selesai. File hasil disimpan di lokasi pilihanmu."
+                } catch (e: Exception) {
+                    status = "Operasi gagal: " + (e.message ?: "kesalahan tidak diketahui")
+                }
+            } else status = "Penyimpanan dibatalkan. File sumber tetap utuh."
         }
 
         val tools = remember {
@@ -337,21 +382,61 @@ class MainActivity : ComponentActivity() {
                                 Text("Pengaturan proses", style = MaterialTheme.typography.titleMedium)
                                 when (activeTool!!.title) {
                                     "Kompres PDF" -> {
-                                        Text("Kualitas keluaran: ${compressionQuality.toInt()}%")
-                                        Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 10f..100f)
-                                        Text("Nilai lebih rendah dapat menghasilkan file lebih kecil dengan potensi penurunan kualitas.")
+                                        Text("Kualitas hasil: ${compressionQuality.toInt()}%")
+                                        Slider(value = compressionQuality, onValueChange = { compressionQuality = it }, valueRange = 25f..100f)
+                                        Text("Kualitas rendah mengurangi resolusi dan ukuran file. Halaman dikonversi menjadi gambar; teks hasil tidak lagi dapat dipilih atau dicari.")
                                     }
                                     "Gambar ke PDF" -> {
                                         Text("Kualitas gambar: ${imageQuality.toInt()}%")
                                         Slider(value = imageQuality, onValueChange = { imageQuality = it }, valueRange = 20f..100f)
                                         Text("Sumber gambar dipilih dari penyimpanan; file asli tidak diubah.")
                                     }
-                                    "Pisahkan PDF", "Ekstrak halaman" -> {
-                                        Text("Rentang halaman")
+                                    "Pisahkan PDF" -> {
+                                        Text("Halaman yang akan diambil")
                                         OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
                                             modifier = Modifier.fillMaxWidth(), label = { Text("Contoh: 1-3, 5, 8-10") })
                                     }
-                                    else -> Text("Pilih dokumen dan atur opsi sebelum menjalankan proses. Pengaturan ini disiapkan untuk alur alat terkait.")
+                                    "Tanda tangan" -> {
+                                        Text("Gambar tanda tangan di area berikut:")
+                                        Canvas(
+                                            Modifier.fillMaxWidth().height(130.dp)
+                                                .pointerInput(Unit) {
+                                                    detectDragGestures(
+                                                        onDragStart = { point ->
+                                                            val normalized = Offset(point.x / size.width, point.y / size.height)
+                                                            signatureStrokes = signatureStrokes + listOf(listOf(normalized))
+                                                        },
+                                                        onDrag = { change, _ ->
+                                                            change.consume()
+                                                            val normalized = Offset(change.position.x / size.width, change.position.y / size.height)
+                                                            if (signatureStrokes.isNotEmpty()) {
+                                                                signatureStrokes = signatureStrokes.dropLast(1) + listOf(signatureStrokes.last() + normalized)
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                        ) {
+                                            drawRect(Color.White)
+                                            signatureStrokes.forEach { stroke ->
+                                                if (stroke.size > 1) {
+                                                    val path = Path().apply {
+                                                        moveTo(stroke.first().x * size.width, stroke.first().y * size.height)
+                                                        stroke.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                                                    }
+                                                    drawPath(path, Color(0xFF123A72), style = Stroke(width = 3.dp.toPx()))
+                                                } else if (stroke.isNotEmpty()) {
+                                                    drawCircle(Color(0xFF123A72), 2.dp.toPx(),
+                                                        Offset(stroke.first().x * size.width, stroke.first().y * size.height))
+                                                }
+                                            }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            TextButton(onClick = { signatureStrokes = emptyList() }) { Text("Hapus goresan") }
+                                        }
+                                        OutlinedTextField(value = selectedPages, onValueChange = { selectedPages = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("Halaman tanda tangan (contoh: 1)") })
+                                    }
+                                    else -> Text("Pilih dokumen dan atur opsi sebelum menjalankan proses.")
                                 }
                                 if (selected != null) {
                                     Text("Dokumen sumber: PDF telah dipilih", style = MaterialTheme.typography.bodySmall)
@@ -363,15 +448,28 @@ class MainActivity : ComponentActivity() {
                                 Button(
                                     onClick = {
                                         when (activeTool!!.title) {
+                                            "Gabungkan PDF" -> mergePicker.launch(arrayOf("application/pdf"))
+                                            "Pisahkan PDF" -> { pendingOperation = "split"; operationSavePicker.launch("halaman-terpisah.pdf") }
+                                            "Kompres PDF" -> { pendingOperation = "compress"; operationSavePicker.launch("pdf-terkompresi.pdf") }
+                                            "Tanda tangan" -> { pendingOperation = "sign"; operationSavePicker.launch("pdf-bertanda-tangan.pdf") }
                                             "Gambar ke PDF" -> images.launch(arrayOf("image/*"))
                                             "OCR offline" -> beginExtraction()
-                                            else -> status = "${activeTool!!.title}: layar pengaturan tersedia; mesin pemrosesan alat ini belum diimplementasikan."
+                                            else -> status = "${activeTool!!.title}: backend belum tersedia."
                                         }
-                                        recordAction("Membuka ${activeTool!!.title}")
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = !readingPdf
-                                ) { Text(if (activeTool!!.title == "Gambar ke PDF") "Pilih gambar dan buat PDF" else if (activeTool!!.title == "OCR offline") "Jalankan OCR / ekstrak teks" else "Siapkan proses") }
+                                    enabled = !readingPdf && (activeTool!!.title != "Tanda tangan" || signatureStrokes.isNotEmpty())
+                                ) {
+                                    Text(when (activeTool!!.title) {
+                                        "Gabungkan PDF" -> "Pilih minimal 2 PDF lalu gabungkan"
+                                        "Pisahkan PDF" -> "Pisahkan dan simpan PDF"
+                                        "Kompres PDF" -> "Kompres dan simpan PDF"
+                                        "Tanda tangan" -> "Terapkan tanda tangan dan simpan"
+                                        "Gambar ke PDF" -> "Pilih gambar dan buat PDF"
+                                        "OCR offline" -> "Jalankan OCR / ekstrak teks"
+                                        else -> "Siapkan proses"
+                                    })
+                                }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -553,6 +651,131 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
+
+    private suspend fun mergePdfs(uris: List<Uri>, destination: Uri) = withContext(Dispatchers.IO) {
+        require(uris.size >= 2) { "Pilih minimal dua PDF." }
+        PDDocument().use { merged ->
+            uris.forEach { uri ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val input = contentResolver.openInputStream(uri) ?: error("Salah satu PDF tidak dapat dibuka.")
+                PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { source ->
+                    for (index in 0 until source.numberOfPages) merged.importPage(source.getPage(index))
+                }
+            }
+            require(merged.numberOfPages > 0) { "Tidak ada halaman untuk digabungkan." }
+            val output = contentResolver.openOutputStream(destination, "w") ?: error("Tujuan penyimpanan tidak dapat dibuka.")
+            output.use { merged.save(it) }
+        }
+    }
+
+    private fun parsePageRanges(specification: String, pageCount: Int): List<Int> {
+        val result = linkedSetOf<Int>()
+        specification.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { token ->
+            val parts = token.split("-").map { it.trim() }
+            require(parts.size <= 2) { "Format rentang halaman tidak valid: $token" }
+            val first = parts[0].toIntOrNull() ?: error("Nomor halaman tidak valid: $token")
+            val last = if (parts.size == 1) first else if (parts[1].isBlank()) pageCount else parts[1].toIntOrNull()
+                ?: error("Nomor halaman akhir tidak valid: $token")
+            require(first >= 1 && last >= first && last <= pageCount) { "Rentang $token di luar jumlah halaman PDF (1-$pageCount)." }
+            for (page in first..last) result.add(page - 1)
+        }
+        require(result.isNotEmpty()) { "Masukkan halaman, misalnya 1-3, 5." }
+        return result.toList()
+    }
+
+    private suspend fun splitPdf(uri: Uri, ranges: String, destination: Uri) = withContext(Dispatchers.IO) {
+        val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
+        PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { source ->
+            val pages = parsePageRanges(ranges, source.numberOfPages)
+            PDDocument().use { outputDocument ->
+                pages.forEach { outputDocument.importPage(source.getPage(it)) }
+                val output = contentResolver.openOutputStream(destination, "w") ?: error("Tujuan penyimpanan tidak dapat dibuka.")
+                output.use { outputDocument.save(it) }
+            }
+        }
+    }
+
+    private suspend fun compressPdf(uri: Uri, destination: Uri, quality: Int) = withContext(Dispatchers.IO) {
+        require(quality in 25..100) { "Kualitas harus antara 25% dan 100%." }
+        val descriptor = contentResolver.openFileDescriptor(uri, "r") ?: error("PDF tidak dapat dirender.")
+        descriptor.use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                PdfDocument().use { pdf ->
+                    for (index in 0 until renderer.pageCount) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val sourcePage = renderer.openPage(index)
+                        try {
+                            val maxDimension = (650 + quality * 15).coerceIn(1000, 2150)
+                            val scale = maxDimension.toFloat() / maxOf(sourcePage.width, sourcePage.height).toFloat()
+                            val bitmap = Bitmap.createBitmap(
+                                (sourcePage.width * scale).toInt().coerceAtLeast(1),
+                                (sourcePage.height * scale).toInt().coerceAtLeast(1),
+                                Bitmap.Config.ARGB_8888
+                            )
+                            try {
+                                sourcePage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val jpeg = java.io.ByteArrayOutputStream()
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpeg)
+                                val compressed = android.graphics.BitmapFactory.decodeByteArray(jpeg.toByteArray(), 0, jpeg.size())
+                                    ?: error("Gagal mengompres halaman ${index + 1}.")
+                                try {
+                                    val info = PdfDocument.PageInfo.Builder(compressed.width, compressed.height, index + 1).create()
+                                    val page = pdf.startPage(info)
+                                    page.canvas.drawBitmap(compressed, 0f, 0f, null)
+                                    pdf.finishPage(page)
+                                } finally { compressed.recycle() }
+                            } finally { bitmap.recycle() }
+                        } finally { sourcePage.close() }
+                    }
+                    val output = contentResolver.openOutputStream(destination, "w") ?: error("Tujuan penyimpanan tidak dapat dibuka.")
+                    output.use { pdf.writeTo(it) }
+                }
+            }
+        }
+    }
+
+    private suspend fun signPdf(uri: Uri, destination: Uri, strokes: List<List<Offset>>, pageSpecification: String) =
+        withContext(Dispatchers.IO) {
+            require(strokes.isNotEmpty()) { "Gambar tanda tangan terlebih dahulu." }
+            val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka.")
+            PDDocument.load(input, MemoryUsageSetting.setupTempFileOnly()).use { document ->
+                val targetPage = parsePageRanges(pageSpecification, document.numberOfPages).first()
+                val bitmap = Bitmap.createBitmap(1200, 360, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = android.graphics.Canvas(bitmap)
+                    canvas.drawColor(android.graphics.Color.WHITE)
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.rgb(18, 58, 114)
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 8f
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        strokeJoin = android.graphics.Paint.Join.ROUND
+                    }
+                    strokes.forEach { stroke ->
+                        if (stroke.isNotEmpty()) {
+                            val path = android.graphics.Path()
+                            path.moveTo(stroke.first().x * bitmap.width, stroke.first().y * bitmap.height)
+                            stroke.drop(1).forEach { path.lineTo(it.x * bitmap.width, it.y * bitmap.height) }
+                            canvas.drawPath(path, paint)
+                        }
+                    }
+                    val bytes = java.io.ByteArrayOutputStream().use { stream ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                        stream.toByteArray()
+                    }
+                    val image = PDImageXObject.createFromByteArray(document, bytes, "signature")
+                    val page = document.getPage(targetPage)
+                    val box = page.mediaBox
+                    val width = (box.width * 0.38f).coerceAtMost(220f)
+                    PDPageContentStream(document, page, AppendMode.APPEND, true, true).use { content ->
+                        content.drawImage(image, 48f, 48f, width, width * 0.30f)
+                    }
+                } finally { bitmap.recycle() }
+                val output = contentResolver.openOutputStream(destination, "w") ?: error("Tujuan penyimpanan tidak dapat dibuka.")
+                output.use { document.save(it) }
+            }
+        }
 
     private suspend fun renderPdfPage(uri: Uri, pageIndex: Int): Bitmap {
         val descriptor = contentResolver.openFileDescriptor(uri, "r") ?: error("File PDF tidak mendukung pembacaan acak")
