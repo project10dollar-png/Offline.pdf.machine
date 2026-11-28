@@ -18,7 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.drawscope.drawCircle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
@@ -140,7 +139,6 @@ class MainActivity : ComponentActivity() {
         var pendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var pendingExtractedText by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
-        var pendingExtractedText by remember { mutableStateOf("") }
         val pdfSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
             val sources = pendingImages
             pendingImages = emptyList()
