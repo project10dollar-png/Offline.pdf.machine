@@ -1,6 +1,21 @@
 package com.project10dollar.pdf24offline
 
 import android.graphics.pdf.PdfDocument
+
+import android.graphics.Matrix
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import com.google.android.gms.tasks.Task
+import java.io.File
+import java.security.MessageDigest
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -30,6 +45,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 
 private data class PdfTool(val title: String, val subtitle: String)
 
@@ -138,6 +154,7 @@ class MainActivity : ComponentActivity() {
         var selected by remember { mutableStateOf<Uri?>(null) }
         var pendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var pendingExtractedText by remember { mutableStateOf("") }
+        var readingPdf by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val pdfSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
             val sources = pendingImages
@@ -218,19 +235,34 @@ class MainActivity : ComponentActivity() {
                     if (selected != null) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(
-                                onClick = { scope.launch {
-                                    try {
-                                        pendingExtractedText = extractText(selected!!)
-                                        textSavePicker.launch("hasil-ekstraksi.txt")
-                                    } catch (e: Exception) {
-                                        status = "Gagal mengekstrak teks: " + (e.message ?: "kesalahan")
+                                onClick = {
+                                    if (!readingPdf) scope.launch {
+                                        readingPdf = true
+                                        status = "Membaca PDF di background…"
+                                        try {
+                                            val result = extractTextOptimized(selected!!) { done, total, scanned ->
+                                                status = "Membaca halaman " + done + "/" + total + " • OCR pada " + scanned + " halaman scan"
+                                            }
+                                            pendingExtractedText = result.text
+                                            status = if (result.fromCache) "Hasil dibuka dari cache • " + result.pageCount + " halaman."
+                                                else "Selesai • " + result.pageCount + " halaman • OCR " + result.scannedPages + " halaman scan."
+                                            textSavePicker.launch("hasil-ekstraksi.txt")
+                                        } catch (e: Exception) {
+                                            status = "Gagal membaca PDF: " + (e.message ?: "kesalahan")
+                                        } finally {
+                                            readingPdf = false
+                                        }
                                     }
-                                } },
+                                },
                                 modifier = Modifier.weight(1f)
                             ) { Text("Ekstrak teks") }
                             TextButton(
-                                onClick = { scope.launch {
-                                    status = try { readInfo(selected!!) } catch (e: Exception) { "Gagal: " + (e.message ?: "kesalahan") }
+                                onClick = { if (!readingPdf) scope.launch {
+                                    readingPdf = true
+                                    status = "Membaca informasi PDF…"
+                                    try { status = readInfo(selected!!) }
+                                    catch (e: Exception) { status = "Gagal: " + (e.message ?: "kesalahan") }
+                                    finally { readingPdf = false }
                                 } },
                                 modifier = Modifier.weight(1f)
                             ) { Text("Info PDF") }
@@ -287,10 +319,131 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun extractText(uri: Uri): String = withContext(Dispatchers.IO) {
+    private data class ExtractionResult(
+        val text: String,
+        val pageCount: Int,
+        val scannedPages: Int,
+        val fromCache: Boolean
+    )
+
+    private suspend fun extractTextOptimized(
+        uri: Uri,
+        onProgress: (Int, Int, Int) -> Unit
+    ): ExtractionResult = withContext(Dispatchers.IO) {
+        val metadata = queryDocumentMetadata(uri)
+        val cacheFile = File(cacheDir, "pdf-text-cache/" + cacheKey(uri) + ".txt")
+        if (cacheFile.isFile && cacheFile.length() > 0L) {
+            val cached = cacheFile.readText(Charsets.UTF_8)
+            val marker = metadata.first + "\n"
+            if (cached.startsWith(marker)) {
+                return@withContext ExtractionResult(cached.substring(marker.length), metadata.second, 0, true)
+            }
+        }
+
         val input = contentResolver.openInputStream(uri) ?: error("PDF tidak dapat dibuka")
-        val doc = PDDocument.load(input)
-        try { PDFTextStripper().getText(doc) } finally { doc.close() }
+        val document = PDDocument.load(input)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        var renderer: PdfRenderer? = null
+        var descriptor: ParcelFileDescriptor? = null
+        var scannedPages = 0
+        val output = StringBuilder()
+        try {
+            val pageCount = document.numberOfPages
+            val stripper = PDFTextStripper()
+            for (pageNumber in 1..pageCount) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                stripper.startPage = pageNumber
+                stripper.endPage = pageNumber
+                val embeddedText = stripper.getText(document).trim()
+                if (embeddedText.isNotBlank()) {
+                    output.append(embeddedText)
+                } else {
+                    if (renderer == null) {
+                        descriptor = contentResolver.openFileDescriptor(uri, "r")
+                            ?: error("PDF tidak dapat dirender untuk OCR")
+                        renderer = PdfRenderer(descriptor!!)
+                    }
+                    val page = renderer!!.openPage(pageNumber - 1)
+                    try {
+                        val scale = (1600f / maxOf(page.width, page.height).toFloat()).coerceAtMost(1f)
+                        val bitmap = Bitmap.createBitmap(
+                            (page.width * scale).toInt().coerceAtLeast(1),
+                            (page.height * scale).toInt().coerceAtLeast(1),
+                            Bitmap.Config.ARGB_8888
+                        )
+                        try {
+                            val matrix = Matrix().apply { postScale(scale, scale) }
+                            page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val recognized = recognizer.process(InputImage.fromBitmap(bitmap, 0)).awaitResult()
+                            output.append(recognized.text.trim())
+                            scannedPages++
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    } finally {
+                        page.close()
+                    }
+                }
+                output.append("\n\n")
+                onProgress(pageNumber, pageCount, scannedPages)
+            }
+            val text = output.toString().trim()
+            cacheFile.parentFile?.mkdirs()
+            prunePdfTextCache(cacheFile.parentFile!!)
+            cacheFile.writeText(metadata.first + "\n" + text, Charsets.UTF_8)
+            ExtractionResult(text, pageCount, scannedPages, false)
+        } finally {
+            renderer?.close()
+            descriptor?.close()
+            recognizer.close()
+            document.close()
+        }
+    }
+
+    private suspend fun <T> Task<T>.awaitResult(): T =
+        suspendCancellableCoroutine { continuation ->
+            addOnSuccessListener { value ->
+                if (continuation.isActive) continuation.resume(value)
+            }
+            addOnFailureListener { error ->
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
+            addOnCanceledListener { continuation.cancel() }
+        }
+
+    private fun queryDocumentMetadata(uri: Uri): Pair<String, Int> {
+        var size = -1L
+        var modified = -1L
+        contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.SIZE, OpenableColumns.LAST_MODIFIED),
+            null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                val modifiedIndex = cursor.getColumnIndex(OpenableColumns.LAST_MODIFIED)
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) modified = cursor.getLong(modifiedIndex)
+            }
+        }
+        val signature = size.toString() + ":" + modified.toString()
+        return signature to -1
+    }
+
+    private fun cacheKey(uri: Uri): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private fun prunePdfTextCache(directory: File) {
+        val files = directory.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        val limit = 20L * 1024L * 1024L
+        for (file in files) {
+            if (total <= limit) break
+            total -= file.length()
+            file.delete()
+        }
     }
 
     private suspend fun readInfo(uri: Uri): String = withContext(Dispatchers.IO) {
