@@ -1,0 +1,12 @@
+# Local Android/Gradle state
+.gradle/
+build/
+**/build/
+local.properties
+
+# Signing material - NEVER commit private keys
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.base64
