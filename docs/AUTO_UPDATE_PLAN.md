@@ -74,4 +74,4 @@ The example URL and checksum are placeholders, not live endpoints. Choose and co
 
 ## Current implementation status
 
-This document records the agreed architecture only. No signing key has been generated, no GitHub Secrets have been created, no update host has been selected, no updater code or release workflow has been enabled, and no APK rebuild has been run.
+The updater code, FileProvider installer handoff, Gradle release-signing configuration, tag-based signed-release workflow, checksum generation, and setup guide have now been added on `feature/ocr-ai-reader`. No signing key has been generated, no GitHub Secrets or Actions variable have been configured, no public update host has been selected, and no APK build/test/release has been run. GitHub Release assets in this private repository are not directly downloadable by an unauthenticated installed app; public HTTPS hosting for the manifest and APK remains required before in-app updates can operate for users.
