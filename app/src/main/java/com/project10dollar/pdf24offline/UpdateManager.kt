@@ -73,8 +73,10 @@ object UpdateManager {
         val apkFile = File(context.cacheDir, "updates/pdf-reader-update.apk")
         try {
             connection.connect()
+            check(connection.url.protocol.equals("https", ignoreCase = true)) { "Unduhan dialihkan ke koneksi non-HTTPS." }
             check(connection.responseCode in 200..299) { "Unduhan APK gagal: HTTP ${connection.responseCode}" }
             apkFile.parentFile?.mkdirs()
+            apkFile.delete()
             connection.inputStream.use { input ->
                 apkFile.outputStream().use { output -> input.copyTo(output) }
             }
@@ -129,6 +131,9 @@ object UpdateManager {
         }
         return try {
             connection.connect()
+            check(connection.url.protocol.equals("https", ignoreCase = true)) {
+                "Manifest dialihkan ke koneksi non-HTTPS."
+            }
             check(connection.responseCode in 200..299) {
                 "Pemeriksaan pembaruan gagal: HTTP ${connection.responseCode}"
             }
