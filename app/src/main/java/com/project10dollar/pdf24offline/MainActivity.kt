@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material3.*
@@ -65,7 +66,52 @@ class MainActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         var busyLabel by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf<String?>(null) }
+        var updateInfo by remember { mutableStateOf<AppUpdate?>(null) }
+        var updateMessage by remember { mutableStateOf("") }
+        var updateBusy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
+
+        fun checkForUpdates() {
+            scope.launch {
+                updateBusy = true
+                updateMessage = "Memeriksa pembaruan…"
+                try {
+                    when (val result = UpdateManager.check(this@MainActivity)) {
+                        UpdateCheck.NotConfigured -> updateMessage = "Pembaruan belum dikonfigurasi oleh pengelola aplikasi."
+                        UpdateCheck.UpToDate -> {
+                            updateInfo = null
+                            updateMessage = "Aplikasi sudah menggunakan versi terbaru."
+                        }
+                        is UpdateCheck.Available -> {
+                            updateInfo = result.update
+                            updateMessage = "Pembaruan versi ${result.update.versionName} tersedia."
+                        }
+                    }
+                } catch (e: Exception) {
+                    updateMessage = e.localizedMessage ?: "Tidak dapat memeriksa pembaruan."
+                } finally {
+                    updateBusy = false
+                }
+            }
+        }
+
+        fun installAvailableUpdate() {
+            val update = updateInfo ?: return
+            scope.launch {
+                updateBusy = true
+                updateMessage = "Mengunduh dan memverifikasi APK…"
+                try {
+                    UpdateManager.downloadAndInstall(this@MainActivity, update)
+                    updateMessage = "Jika izin pemasangan baru saja diaktifkan, tekan Perbarui lagi."
+                } catch (e: Exception) {
+                    updateMessage = e.localizedMessage ?: "Pembaruan gagal dipasang."
+                } finally {
+                    updateBusy = false
+                }
+            }
+        }
+
+        LaunchedEffect(Unit) { checkForUpdates() }
 
         val openPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
@@ -162,6 +208,7 @@ class MainActivity : ComponentActivity() {
                         IconButton(onClick = { showAiSettings = !showAiSettings }) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = "Pengaturan AI")
                         }
+                        TextButton(onClick = { checkForUpdates() }, enabled = !updateBusy) { Text("Update") }
                         IconButton(onClick = { openPdf.launch(arrayOf("application/pdf")) }) {
                             Icon(Icons.Default.FolderOpen, contentDescription = "Buka PDF")
                         }
@@ -194,6 +241,20 @@ class MainActivity : ComponentActivity() {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (updateMessage.isNotBlank()) {
+                    ElevatedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(updateMessage, style = MaterialTheme.typography.bodyMedium)
+                            updateInfo?.let { info ->
+                                Text(info.releaseNotes, style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { installAvailableUpdate() }, enabled = !updateBusy) {
+                                    Text(if (updateBusy) "Memproses…" else "Perbarui sekarang")
+                                }
+                            }
+                            if (updateBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
                 if (pageCount == 0) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
