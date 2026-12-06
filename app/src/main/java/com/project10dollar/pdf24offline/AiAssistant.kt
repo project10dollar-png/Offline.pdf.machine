@@ -25,6 +25,11 @@ object AiAssistant {
             // Keep each request bounded. For long documents, create compact section notes first,
             // then ask the model to answer using those notes and the user's instruction.
             val chunks = splitIntoChunks(normalized, 10000)
+            if (instruction.startsWith("Terjemahkan", ignoreCase = true) && chunks.size > 1) {
+                return@withContext chunks.mapIndexed { index, chunk ->
+                    call(config, "Terjemahkan seluruh bagian ${index + 1} dari ${chunks.size} ke Bahasa Indonesia. Jangan meringkas atau menghilangkan kalimat, angka, nama, maupun istilah. Pertahankan urutan dan struktur teks.\n\n$chunk")
+                }.joinToString("\n\n")
+            }
             val context = if (chunks.size <= 1) {
                 normalized
             } else {
