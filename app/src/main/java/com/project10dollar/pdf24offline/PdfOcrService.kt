@@ -33,7 +33,7 @@ object PdfOcrService {
                         val height = (page.height.toFloat() * width / page.width).toInt().coerceAtLeast(1)
                         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { image ->
                             Canvas(image).drawColor(Color.WHITE)
-                            page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_OCR)
+                            page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         }
                     } finally {
                         page.close()
@@ -46,7 +46,7 @@ object PdfOcrService {
                     } finally {
                         bitmap.recycle()
                     }
-                    onProgress(index + 1, total)
+                    withContext(Dispatchers.Main) { onProgress(index + 1, total) }
                 }
                 result.toString().trim()
             } finally {
