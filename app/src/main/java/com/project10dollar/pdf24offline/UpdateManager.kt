@@ -82,9 +82,16 @@ object UpdateManager {
             connection.disconnect()
         }
 
-        val actualHash = MessageDigest.getInstance("SHA-256")
-            .digest(apkFile.readBytes())
-            .joinToString("") { "%02x".format(it) }
+        val digest = MessageDigest.getInstance("SHA-256")
+        apkFile.inputStream().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
         check(actualHash == update.sha256) { "Checksum APK tidak cocok. File pembaruan ditolak." }
 
         withContext(Dispatchers.Main) {
