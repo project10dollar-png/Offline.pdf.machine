@@ -1,5 +1,7 @@
 name: Android APK
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +26,6 @@ jobs:
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: PDF24-Offline-debug
+          name: PDF-Reader-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
