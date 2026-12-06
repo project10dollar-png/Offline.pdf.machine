@@ -1,15 +1,19 @@
-# PDF24 Offline Android
+# PDF Reader for Android
 
-Fondasi aplikasi Android untuk pemrosesan PDF lokal tanpa server.
+A simple, offline-first Android PDF reader.
+
+## Features
+- Open PDF files using Android's document picker.
+- Render and read one page at a time.
+- Previous/next page navigation and page counter.
+- Local processing: selected documents are copied to the app cache only for reading; no upload or account is required.
 
 ## Build
-Workflow **Android APK** membangun APK debug pada setiap push ke branch main. Artefak APK tersedia di GitHub Actions setelah build berhasil.
+Pushes to `main` can be built with the **Android APK** GitHub Actions workflow. The debug APK is uploaded as a workflow artifact.
 
-## Versi 0.1.0
-- Kotlin + Jetpack Compose.
-- PDFBox-Android untuk ekstraksi teks dan pembacaan metadata.
-- Pembuatan PDF dari beberapa gambar.
-- GitHub Actions untuk build APK.
+## Technology
+- Kotlin
+- Jetpack Compose + Material 3
+- Android `PdfRenderer` API
 
-## Belum tersedia
-Penggabungan/pemisahan PDF, ekspor hasil melalui Storage Access Framework, render halaman ke gambar, OCR, editor, kompresi, tanda tangan, proteksi, serta konversi Office masih perlu diimplementasikan dan diuji. Ini fondasi awal, bukan pengganti PDF24 lengkap.
+This project is a basic reader, not a PDF editor or PDF conversion toolbox.
