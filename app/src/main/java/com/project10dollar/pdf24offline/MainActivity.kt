@@ -102,11 +102,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        DisposableEffect(Unit) {
-            onDispose {
-                renderer?.close()
-                pageBitmap?.recycle()
-            }
+        DisposableEffect(renderer) {
+            val activeRenderer = renderer
+            onDispose { activeRenderer?.close() }
         }
 
         LaunchedEffect(renderer, pageIndex) {
