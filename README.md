@@ -19,3 +19,12 @@ A simple Android PDF reader with local, on-device OCR and an optional AI documen
 
 ## Build
 Run `gradle assembleDebug` with Android SDK 35 and Java 17.
+
+
+## In-app updates and release signing
+
+- The app includes an HTTPS update-manifest checker, SHA-256 verification, and Android's standard APK installation handoff.
+- The release build uses a permanent keystore supplied through GitHub Actions Secrets. See [Android signing setup](docs/ANDROID_SIGNING_SETUP.md).
+- Update checking remains inactive until the public HTTPS `UPDATE_MANIFEST_URL` Actions variable is configured.
+- The source repository is private; the APK and manifest must be mirrored to a public HTTPS distribution host before the installed app can fetch them without credentials.
+- Android requires user confirmation to install an APK update. Ordinary apps cannot silently self-install.
