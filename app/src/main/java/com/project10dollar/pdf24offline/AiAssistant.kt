@@ -28,10 +28,17 @@ object AiAssistant {
             val context = if (chunks.size <= 1) {
                 normalized
             } else {
-                val notes = chunks.mapIndexed { index, chunk ->
+                var notes = chunks.mapIndexed { index, chunk ->
                     call(config, "Buat catatan ringkas tetapi lengkap dari bagian ${index + 1} dari ${chunks.size} dokumen. Pertahankan nama, tanggal, angka, argumen, definisi, dan kesimpulan penting. Jangan menambahkan fakta.\n\n$chunk")
+                }.joinToString("\n\n")
+                // Hierarchical compression keeps even very long documents within a bounded context.
+                while (notes.length > 10000) {
+                    val noteParts = splitIntoChunks(notes, 10000)
+                    notes = noteParts.mapIndexed { index, part ->
+                        call(config, "Padatkan catatan bagian ${index + 1} menjadi butir-butir fakta dan gagasan inti. Pertahankan detail penting dan jangan mengarang.\n\n$part")
+                    }.joinToString("\n\n")
                 }
-                notes.joinToString("\n\n") { it }
+                notes
             }
             call(
                 config,
