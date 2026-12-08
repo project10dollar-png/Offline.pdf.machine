@@ -43,8 +43,8 @@ jobs:
         run: |
           SOURCE="${{ inputs.source_folder || 'input/christmas-postcards' }}"
           mkdir -p "$SOURCE"
-          curl --fail --location --retry 3 --retry-delay 2 \\
-            "https://christmas-postcards-2026.the-todays.workers.dev/download.zip" \\
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://christmas-postcards-2026.the-todays.workers.dev/download.zip" \
             --output /tmp/christmas-postcards-source.zip
           unzip -o /tmp/christmas-postcards-source.zip -d "$SOURCE"
 
