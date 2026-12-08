@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Convert a folder of artwork (SVG/PNG/JPEG/WebP) into print-ready JPGs and a multi-page PDF."""
+"""Convert artwork (SVG/PNG/JPEG/WebP) into print-ready JPGs, SVG wrappers and a multi-page PDF."""
 from __future__ import annotations
 
 import argparse
+import base64
 import io
 import json
 import re
@@ -37,11 +38,23 @@ def load_artwork(path: Path, width: int, height: int) -> Image.Image:
         raise ValueError(f"Unsupported input format: {path.name}")
 
     source = ImageOps.exif_transpose(source).convert("RGBA")
-    # Fit artwork to the target landscape canvas without stretching; white letterbox.
     fitted = ImageOps.contain(source, (width, height), method=Image.Resampling.LANCZOS)
     canvas_image = Image.new("RGB", (width, height), "white")
     canvas_image.paste(fitted, ((width - fitted.width) // 2, (height - fitted.height) // 2), fitted)
     return canvas_image
+
+
+def write_svg_wrapper(jpg_path: Path, svg_path: Path, width: int, height: int) -> None:
+    encoded = base64.b64encode(jpg_path.read_bytes()).decode("ascii")
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+        f'<image width="{width}" height="{height}" '
+        f'href="data:image/jpeg;base64,{encoded}" '
+        f'xlink:href="data:image/jpeg;base64,{encoded}" />'
+        f'</svg>'
+    )
+    svg_path.write_text(svg, encoding="utf-8")
 
 
 def main() -> int:
@@ -70,38 +83,50 @@ def main() -> int:
 
     args.output.mkdir(parents=True, exist_ok=True)
     jpg_dir = args.output / "jpg"
+    svg_dir = args.output / "svg"
     jpg_dir.mkdir(parents=True, exist_ok=True)
+    svg_dir.mkdir(parents=True, exist_ok=True)
     pdf_path = args.output / "collection.pdf"
-    zip_path = args.output / "jpg-files.zip"
+    jpg_zip_path = args.output / "jpg-files.zip"
+    svg_zip_path = args.output / "svg-files.zip"
     page_size = (args.page_width * inch, args.page_height * inch)
     pdf = canvas.Canvas(str(pdf_path), pagesize=page_size, pageCompression=1)
     manifest = []
 
     for index, source_path in enumerate(sources, start=1):
         image = load_artwork(source_path, args.width, args.height)
-        filename = f"{index:02d}-{safe_stem(source_path)}.jpg"
-        jpg_path = jpg_dir / filename
+        stem = f"{index:02d}-{safe_stem(source_path)}"
+        jpg_path = jpg_dir / f"{stem}.jpg"
+        svg_path = svg_dir / f"{stem}.svg"
         image.save(jpg_path, "JPEG", quality=args.quality, optimize=True, progressive=True)
+        write_svg_wrapper(jpg_path, svg_path, args.width, args.height)
         pdf.drawImage(str(jpg_path), 0, 0, width=page_size[0], height=page_size[1], preserveAspectRatio=False)
         pdf.showPage()
         manifest.append({
             "page": index,
             "source": str(source_path.relative_to(args.input)),
-            "jpg": filename,
+            "jpg": f"jpg/{jpg_path.name}",
+            "svg": f"svg/{svg_path.name}",
+            "svg_type": "SVG wrapper with embedded JPEG raster image",
             "pixel_size": [args.width, args.height],
             "pdf_page_inches": [args.page_width, args.page_height],
         })
 
     pdf.save()
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=8) as archive:
-        for jpg_path in sorted(jpg_dir.glob("*.jpg")):
-            archive.write(jpg_path, arcname=jpg_path.name)
+    with zipfile.ZipFile(jpg_zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=8) as archive:
+        for path in sorted(jpg_dir.glob("*.jpg")):
+            archive.write(path, arcname=path.name)
+    with zipfile.ZipFile(svg_zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=8) as archive:
+        for path in sorted(svg_dir.glob("*.svg")):
+            archive.write(path, arcname=path.name)
 
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"Converted {len(sources)} source file(s)")
     print(f"PDF: {pdf_path}")
-    print(f"JPG ZIP: {zip_path}")
+    print(f"JPG ZIP: {jpg_zip_path}")
+    print(f"SVG ZIP: {svg_zip_path}")
     print(f"Individual JPGs: {jpg_dir}")
+    print(f"Individual SVGs: {svg_dir}")
     return 0
 
 
