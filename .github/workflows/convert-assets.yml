@@ -16,8 +16,6 @@ on:
   push:
     paths:
       - "input/**"
-      - "tools/converter/**"
-      - ".github/workflows/convert-assets.yml"
 
 permissions:
   contents: read
