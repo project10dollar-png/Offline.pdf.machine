@@ -16,9 +16,10 @@ on:
   push:
     paths:
       - "input/**"
+      - ".github/workflows/convert-assets.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   convert:
@@ -52,7 +53,7 @@ jobs:
         shell: bash
         run: |
           SOURCE="${{ inputs.source_folder || 'input/christmas-postcards' }}"
-          NAME="${{ inputs.output_name || 'converted-artwork' }}"
+          NAME="${{ inputs.output_name || 'christmas-postcards' }}"
           python tools/converter/convert_assets.py \
             --input "$SOURCE" \
             --output "dist/$NAME" \
@@ -62,12 +63,23 @@ jobs:
       - name: Package complete conversion output
         run: |
           cd dist
-          zip -qr "${{ inputs.output_name || 'converted-artwork' }}-all-files.zip" "${{ inputs.output_name || 'converted-artwork' }}"
+          zip -qr "${{ inputs.output_name || 'christmas-postcards' }}-all-files.zip" "${{ inputs.output_name || 'christmas-postcards' }}"
 
-      - name: Publish downloadable build artifacts
-        uses: actions/upload-artifact@v4
+      - name: Publish files as a GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: "${{ inputs.output_name || 'converted-artwork' }}-jpg-pdf"
-          path: dist/
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: christmas-postcards-2026-v1.0.0
+          name: Christmas Postcards 2026 — JPG + PDF
+          body: |
+            Download package for the 10 Christmas postcard designs.
+            Includes individual JPG files, a 10-page PDF, a JPG ZIP, and a complete ZIP bundle.
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/${{ inputs.output_name || 'christmas-postcards' }}/collection.pdf
+            dist/${{ inputs.output_name || 'christmas-postcards' }}/jpg-files.zip
+            dist/${{ inputs.output_name || 'christmas-postcards' }}/jpg/*.jpg
+            dist/${{ inputs.output_name || 'christmas-postcards' }}/manifest.json
+            dist/${{ inputs.output_name || 'christmas-postcards' }}-all-files.zip
