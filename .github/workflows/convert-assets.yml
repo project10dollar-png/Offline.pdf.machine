@@ -1,4 +1,4 @@
-name: Convert artwork to JPG and PDF
+name: Convert artwork to JPG, SVG and PDF
 
 on:
   workflow_dispatch:
@@ -16,6 +16,7 @@ on:
   push:
     paths:
       - "input/**"
+      - "tools/converter/convert_assets.py"
       - ".github/workflows/convert-assets.yml"
 
 permissions:
@@ -68,11 +69,12 @@ jobs:
       - name: Publish files as a GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: christmas-postcards-2026-v1.0.0
-          name: Christmas Postcards 2026 — JPG + PDF
+          tag_name: christmas-postcards-2026-v1.0.1
+          name: Christmas Postcards 2026 — JPG + PDF + SVG
           body: |
-            Download package for the 10 Christmas postcard designs.
-            Includes individual JPG files, a 10-page PDF, a JPG ZIP, and a complete ZIP bundle.
+            Public download package for the 10 Christmas postcard designs.
+            Includes individual JPG files, 10 embedded-raster SVG wrappers, a 10-page PDF, ZIP packages, and a manifest.
+            Note: SVG files embed the original raster artwork; they are not editable vector-path illustrations.
           draft: false
           prerelease: false
           make_latest: true
@@ -80,6 +82,8 @@ jobs:
           files: |
             dist/${{ inputs.output_name || 'christmas-postcards' }}/collection.pdf
             dist/${{ inputs.output_name || 'christmas-postcards' }}/jpg-files.zip
+            dist/${{ inputs.output_name || 'christmas-postcards' }}/svg-files.zip
             dist/${{ inputs.output_name || 'christmas-postcards' }}/jpg/*.jpg
+            dist/${{ inputs.output_name || 'christmas-postcards' }}/svg/*.svg
             dist/${{ inputs.output_name || 'christmas-postcards' }}/manifest.json
             dist/${{ inputs.output_name || 'christmas-postcards' }}-all-files.zip
