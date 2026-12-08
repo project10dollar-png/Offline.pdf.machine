@@ -1,0 +1,67 @@
+name: Convert artwork to JPG and PDF
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_folder:
+        description: "Folder containing artwork under input/ (example: input/christmas-postcards)"
+        required: true
+        default: "input/christmas-postcards"
+        type: string
+      output_name:
+        description: "Name used for the downloadable output folder"
+        required: true
+        default: "christmas-postcards"
+        type: string
+  push:
+    paths:
+      - "input/**"
+      - "tools/converter/**"
+      - ".github/workflows/convert-assets.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source files
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install image and PDF libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2
+          python -m pip install --upgrade pip
+          python -m pip install Pillow CairoSVG reportlab
+
+      - name: Convert artwork
+        shell: bash
+        run: |
+          SOURCE="${{ inputs.source_folder || 'input/christmas-postcards' }}"
+          NAME="${{ inputs.output_name || 'converted-artwork' }}"
+          python tools/converter/convert_assets.py \
+            --input "$SOURCE" \
+            --output "dist/$NAME" \
+            --width 1800 --height 1200 \
+            --page-width 6 --page-height 4 --quality 92
+
+      - name: Package complete conversion output
+        run: |
+          cd dist
+          zip -qr "${{ inputs.output_name || 'converted-artwork' }}-all-files.zip" "${{ inputs.output_name || 'converted-artwork' }}"
+
+      - name: Publish downloadable build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: "${{ inputs.output_name || 'converted-artwork' }}-jpg-pdf"
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
